@@ -1,0 +1,55 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #1B3A6B
+skinparam ActivityDiamondBackgroundColor #FDF3D7
+skinparam ActivityDiamondBorderColor #B8890F
+skinparam ArrowColor #16202E
+skinparam SwimlaneBorderColor #546072
+skinparam SwimlaneTitleFontStyle bold
+skinparam SwimlaneTitleFontSize 14
+title Activity Diagram 1 - Registrasi Akun Masyarakat
+|Masyarakat|
+|Sistem|
+|Masyarakat|
+start
+:Klik Masuk / Daftar di katalog publik;
+|Sistem|
+:Tampilkan halaman registrasi;
+repeat
+  |Masyarakat|
+  :Isi nama, email, no. HP, NIK,\ntanggal lahir, jenis kelamin, kata sandi;
+  :Centang persetujuan pemrosesan data pribadi;
+  :Klik Daftar;
+  |Sistem|
+  :Validasi format NIK\n(16 digit, tanggal lahir dan jenis kelamin cocok);
+repeat while (Format NIK tidak valid?) is (ya: tampilkan pesan kesalahan) not (tidak)
+if (NIK atau email sudah terdaftar?) then (ya)
+  :Tampilkan pesan akun sudah ada,\narahkan ke login / lupa sandi;
+  stop
+else (tidak)
+endif
+:Simpan akun (status: belum_verifikasi),\nNIK dienkripsi + hash;
+:Kirim kode OTP ke email / HP;
+|Masyarakat|
+:Masukkan kode OTP;
+|Sistem|
+while (OTP salah atau kedaluwarsa?) is (ya)
+  |Masyarakat|
+  if (Minta kirim ulang OTP?) then (ya)
+    |Sistem|
+    :Kirim ulang kode OTP;
+    |Masyarakat|
+    :Masukkan kode OTP baru;
+  else (tidak)
+    stop
+  endif
+endwhile (tidak)
+|Sistem|
+:Ubah status akun menjadi aktif;
+|Masyarakat|
+:Login dan dapat mengajukan peminjaman;
+stop
+@enduml

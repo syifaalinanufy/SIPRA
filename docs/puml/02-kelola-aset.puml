@@ -1,0 +1,70 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #1B3A6B
+skinparam ActivityDiamondBackgroundColor #FDF3D7
+skinparam ActivityDiamondBorderColor #B8890F
+skinparam ArrowColor #16202E
+skinparam SwimlaneBorderColor #546072
+skinparam SwimlaneTitleFontStyle bold
+skinparam SwimlaneTitleFontSize 14
+title Activity Diagram 2 - Kelola Data Aset dan Ruangan
+|Admin Dinas|
+|Sistem|
+|Kepala Dinas|
+|Admin Dinas|
+start
+if (Cara input data aset?) then (manual)
+  :Pilih kategori dan subkategori\n(mis. Kendaraan > Mobil);
+  :Isi data umum: nama, kode inventaris BMD,\nlokasi, kondisi, deskripsi, foto;
+  |Sistem|
+  switch (Tipe detail kategori?)
+  case (ruangan)
+    |Admin Dinas|
+    :Isi detail ruangan: gedung, lantai,\nkapasitas, luas, fasilitas;
+  case (kendaraan)
+    |Admin Dinas|
+    :Isi detail kendaraan: nomor polisi, merek,\ntahun, kapasitas, wajib sopir dinas;
+  case (umum)
+  endswitch
+else (impor Excel)
+  repeat
+    |Admin Dinas|
+    :Unggah file Excel sesuai template;
+    |Sistem|
+    :Validasi tiap baris: kategori ada,\nkode unik, kolom wajib terisi;
+  repeat while (Ada baris yang salah?) is (ya: tampilkan baris yang salah) not (tidak)
+endif
+|Sistem|
+:Simpan aset, buat kode_aset AST- / RNG-\n(status: tersedia);
+:Pasang syarat dokumen default kategori;
+|Admin Dinas|
+switch (Tingkat akses?)
+case (tidak dapat dipinjam)
+  :Aset hanya tercatat di inventaris;
+  stop
+case (internal)
+  :Akses hanya untuk pegawai dinas pemilik;
+case (antar dinas)
+  if (Untuk semua dinas?) then (ya)
+  else (tidak)
+    :Pilih daftar dinas yang diizinkan;
+  endif
+case (publik)
+  :Isi tarif retribusi publik;
+endswitch
+:Tambah syarat dokumen khusus\ndan durasi maksimal peminjaman;
+|Kepala Dinas|
+:Tinjau daftar aset dinasnya;
+if (Termasuk aset kecil?) then (ya)
+  :Tandai cukup_admin = true\n(cukup disetujui Admin Dinas);
+else (tidak)
+  :Biarkan cukup_admin = false\n(wajib persetujuan Kepala Dinas);
+endif
+|Sistem|
+:Catat perubahan di audit trail;
+:Tampilkan aset di katalog sesuai tingkat akses;
+stop
+@enduml

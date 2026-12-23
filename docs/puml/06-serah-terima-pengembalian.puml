@@ -1,0 +1,85 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #1B3A6B
+skinparam ActivityDiamondBackgroundColor #FDF3D7
+skinparam ActivityDiamondBorderColor #B8890F
+skinparam ArrowColor #16202E
+skinparam SwimlaneBorderColor #546072
+skinparam SwimlaneTitleFontStyle bold
+skinparam SwimlaneTitleFontSize 14
+title Activity Diagram 6 - Serah Terima dan Pengembalian
+|Peminjam|
+|Admin Dinas|
+|Sistem|
+start
+:Kirim pengingat ke peminjam H-1;
+|Peminjam|
+:Datang dan tunjukkan QR surat izin;
+|Admin Dinas|
+:Pindai QR;
+|Sistem|
+if (Surat valid dan jadwal hari ini?) then (tidak)
+  |Admin Dinas|
+  :Tolak serah terima, catat keterangan;
+  stop
+else (ya)
+endif
+|Admin Dinas|
+:Catat kondisi awal tiap aset: checklist, foto\n(kendaraan: odometer dan level BBM);
+:Serahkan aset;
+|Sistem|
+:Status peminjaman dan aset: dipinjam;
+|Peminjam|
+:Gunakan aset;
+if (Minta perpanjangan?) then (ya)
+  :Ajukan perpanjangan;
+  |Admin Dinas|
+  if (Jadwal berikutnya kosong dan disetujui?) then (ya)
+    |Sistem|
+    :Perbarui waktu selesai;
+  else (tidak)
+  endif
+else (tidak)
+endif
+|Sistem|
+:Kirim pengingat saat jatuh tempo;
+|Peminjam|
+:Kembalikan aset;
+|Admin Dinas|
+:Periksa kondisi dan bandingkan\ndengan kondisi awal;
+if (Terlambat?) then (ya)
+  :Catat keterlambatan\n(pelanggaran: terlambat);
+else (tidak)
+endif
+switch (Kondisi aset?)
+case (baik)
+case (rusak ringan)
+  :Catat rusak_ringan + foto\n(pelanggaran: rusak_ringan);
+  |Sistem|
+  :Status aset tetap tersedia;
+case (rusak berat / hilang)
+  |Admin Dinas|
+  :Buat berita acara, tetapkan ganti rugi\n(pelanggaran: rusak_berat / hilang);
+  |Sistem|
+  :Status aset: perbaikan / nonaktif,\nstatus peminjaman: menunggu_penyelesaian;
+  while (Ganti rugi belum diselesaikan?) is (ya)
+    :Kirim pengingat ke peminjam;
+    |Peminjam|
+    :Selesaikan ganti rugi (uang / barang);
+    |Admin Dinas|
+    :Verifikasi bukti ganti rugi;
+  endwhile (tidak)
+endswitch
+|Sistem|
+if (Ada pelanggaran dicatat?) then (ya)
+  :Proses sanksi\n(lihat activity diagram 8a);
+else (tidak)
+endif
+:Status peminjaman: selesai;
+|Peminjam|
+:Beri ulasan;
+stop
+@enduml

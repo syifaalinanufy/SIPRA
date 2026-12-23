@@ -1,0 +1,28 @@
+flowchart TD
+    A(["Mulai"]) --> B{"Sudah login?"}
+    B -->|Belum| P1[/"Katalog publik, hanya lihat:<br/>aset tingkat Publik, detail, tarif,<br/>kalender ketersediaan<br/>tanpa tombol Ajukan"/]
+    P1 --> P2{"Ingin meminjam?"}
+    P2 -->|Tidak| Z
+    P2 -->|Ya| P3["Klik Masuk / Daftar<br/>registrasi: lihat flowchart 1"]
+    P3 --> C
+    B -->|Sudah| C{"Jenis pengguna?"}
+    C -->|Masyarakat| D1[/"Katalog: aset tingkat Publik<br/>dengan tombol Ajukan"/]
+    C -->|Pegawai dinas pemilik| D2[/"Katalog: Internal + Antar dinas + Publik"/]
+    C -->|Pegawai dinas lain| D3[/"Katalog: Antar dinas yang<br/>mengizinkan dinasnya + Publik"/]
+    D1 --> E
+    D2 --> E
+    D3 --> E[/"Pilih satu atau beberapa aset/ruangan<br/>dari dinas pemilik yang sama"/]
+    E --> F[/"Pilih tanggal dan jam<br/>di kalender ketersediaan"/]
+    F --> G{"Semua aset tersedia?<br/>tidak bentrok peminjaman<br/>atau blokir jadwal"}
+    G -->|Tidak| G1[/"Tandai aset yang bentrok<br/>dan sarankan slot kosong"/]
+    G1 --> G2{"Pengguna memilih?"}
+    G2 -->|Ganti waktu| F
+    G2 -->|Hapus aset yang bentrok| E
+    G -->|Ya| H[/"Klik Ajukan, lalu isi nama kegiatan,<br/>tujuan, jumlah peserta"/]
+    H --> I[/"Unggah dokumen persyaratan"/]
+    I --> J{"Dokumen wajib lengkap?"}
+    J -->|Tidak| J1["Simpan sebagai draf"] --> I
+    J -->|Ya| K[/"Tampilkan ringkasan<br/>+ estimasi retribusi (khusus publik)"/]
+    K --> L["Kirim pengajuan<br/>status: menunggu_verifikasi"]
+    L --> M[/"Notifikasi ke Admin Dinas pemilik"/]
+    M --> Z(["Selesai"])

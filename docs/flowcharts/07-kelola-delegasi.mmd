@@ -1,0 +1,17 @@
+flowchart TD
+    A(["Mulai"]) --> B{"Siapa yang membuat?"}
+    B -->|Kepala Dinas| C["Kepala Dinas membuka<br/>menu Delegasi Persetujuan"]
+    B -->|Super Admin| C1["Super Admin membuat delegasi<br/>misalnya saat jabatan kosong (Plt.)"]
+    C --> D
+    C1 --> D[/"Pilih pejabat penerima,<br/>jenis a.n. / Plh. / Plt.,<br/>tanggal mulai dan selesai"/]
+    D --> E[/"Isi nomor dan unggah<br/>surat perintah sebagai dasar"/]
+    E --> F{"Penerima valid?<br/>pejabat struktural dinas yang sama,<br/>bukan Admin Dinas,<br/>punya sertifikat TTE aktif"}
+    F -->|Tidak| F1[/"Tampilkan pesan kesalahan"/] --> D
+    F -->|Ya| G{"Periode bertabrakan dengan<br/>delegasi aktif lain?"}
+    G -->|Ya| G1[/"Minta akhiri delegasi lama<br/>atau ubah periode"/] --> D
+    G -->|Tidak| H["Simpan delegasi<br/>catat di audit trail"]
+    H --> I[/"Notifikasi ke pejabat penerima"/]
+    I --> J["Selama periode aktif, pengajuan<br/>masuk ke antrean pejabat penerima"]
+    J --> K{"Periode berakhir atau<br/>dicabut Kepala Dinas?"}
+    K -->|Ya| L["Delegasi nonaktif<br/>antrean kembali ke Kepala Dinas"]
+    L --> Z(["Selesai"])

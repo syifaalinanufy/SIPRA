@@ -1,0 +1,32 @@
+flowchart TD
+    A(["Pengajuan masuk<br/>status: menunggu_verifikasi"]) --> B["Admin Dinas memeriksa dokumen<br/>dan kesesuaian jadwal"]
+    B --> C{"Pengajuan valid?"}
+    C -->|Tidak| C1["Status: perlu_revisi<br/>notifikasi ke peminjam"]
+    C1 --> C2{"Direvisi dalam 2x24 jam?"}
+    C2 -->|Ya| B
+    C2 -->|Tidak| X1["Status: kedaluwarsa<br/>jadwal dilepas"] --> Z
+    C -->|Ya| D{"Semua aset dalam<br/>pengajuan aset kecil?"}
+    D -->|Ya| D1["Admin Dinas menyetujui"]
+    D1 --> D2[/"Terbitkan surat izin PDF<br/>dengan QR verifikasi atas nama dinas"/]
+    D2 --> P
+    D -->|Tidak| E["Status: menunggu_persetujuan"]
+    E --> F{"Ada delegasi aktif?<br/>Kepala Dinas berhalangan"}
+    F -->|Tidak| G["Antrean Kepala Dinas"]
+    F -->|Ya| G1["Antrean pejabat delegasi<br/>a.n. / Plh. / Plt."]
+    G --> H
+    G1 --> H{"Diputuskan sebelum<br/>batas waktu?"}
+    H -->|Belum| H1[/"Kirim pengingat ke Kepala Dinas<br/>dan pejabat delegasi"/] --> H
+    H -->|Ya| I{"Keputusan?"}
+    I -->|Tolak| X2["Status: ditolak<br/>notifikasi + alasan"] --> Z
+    I -->|Setujui| J[/"Penyetuju memasukkan passphrase<br/>sertifikatnya sendiri"/]
+    J --> K["Buat surat izin PDF<br/>dan kirim ke layanan TTE"]
+    K --> L{"Tanda tangan berhasil?"}
+    L -->|Tidak, passphrase salah<br/>atau layanan gagal| L1[/"Status tidak berubah<br/>tampilkan pesan kesalahan"/] --> J
+    L -->|Ya| M["Simpan PDF, hash SHA-256,<br/>kode verifikasi QR"]
+    M --> N{"Penyetuju pejabat delegasi?"}
+    N -->|Ya| N1["Surat mencantumkan<br/>a.n. / Plh. / Plt. Kepala Dinas"] --> P
+    N -->|Tidak| P{"Peminjaman publik<br/>berbayar?"}
+    P -->|Ya| Q["Status: menunggu_pembayaran<br/>lanjut ke alur pembayaran"] --> Z
+    P -->|Tidak| R["Status: disetujui<br/>jadwal dikunci"]
+    R --> S[/"Notifikasi + surat izin<br/>dapat diunduh peminjam"/]
+    S --> Z(["Selesai"])

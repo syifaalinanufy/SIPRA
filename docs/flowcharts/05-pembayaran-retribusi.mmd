@@ -1,0 +1,15 @@
+flowchart TD
+    A(["Status: menunggu_pembayaran"]) --> B[/"Sistem menampilkan tagihan:<br/>jumlah, rekening kas daerah,<br/>batas waktu pembayaran"/]
+    B --> C["Peminjam transfer manual"]
+    C --> D[/"Peminjam mengunggah bukti transfer<br/>+ nama dan bank pengirim, tanggal transfer"/]
+    D --> E[/"Notifikasi ke Admin Dinas"/]
+    E --> F["Admin Dinas mencocokkan bukti<br/>dengan mutasi rekening"]
+    F --> G{"Bukti sesuai?<br/>jumlah dan penerima benar"}
+    G -->|Tidak| G1["Tolak bukti + catatan alasan<br/>notifikasi ke peminjam"]
+    G1 --> H{"Masih sebelum<br/>batas waktu?"}
+    H -->|Ya| D
+    H -->|Tidak| X["Status: batal<br/>jadwal dilepas"] --> Z
+    G -->|Ya| I["Pembayaran: diterima<br/>catat verifikator dan waktu"]
+    I --> J["Status peminjaman: disetujui<br/>jadwal dikunci"]
+    J --> K[/"Notifikasi + surat izin<br/>dapat diunduh peminjam"/]
+    K --> Z(["Selesai"])

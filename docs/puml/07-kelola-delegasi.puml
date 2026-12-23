@@ -1,0 +1,36 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #1B3A6B
+skinparam ActivityDiamondBackgroundColor #FDF3D7
+skinparam ActivityDiamondBorderColor #B8890F
+skinparam ArrowColor #16202E
+skinparam SwimlaneBorderColor #546072
+skinparam SwimlaneTitleFontStyle bold
+skinparam SwimlaneTitleFontSize 14
+title Activity Diagram 7 - Kelola Delegasi Persetujuan
+|Kepala Dinas / Super Admin|
+|Sistem|
+|Pejabat Penerima|
+|Kepala Dinas / Super Admin|
+start
+:Buka menu Delegasi Persetujuan;
+note right: Super Admin membuat delegasi\nmisalnya saat jabatan kosong (Plt.)
+repeat
+  :Pilih pejabat penerima, jenis a.n. / Plh. / Plt.,\ntanggal mulai dan selesai;
+  :Isi nomor dan unggah surat perintah;
+  |Sistem|
+  :Validasi penerima: pejabat struktural dinas sama,\nbukan Admin Dinas, punya sertifikat TTE aktif;
+  :Cek periode bertabrakan dengan delegasi aktif;
+repeat while (Tidak valid atau bertabrakan?) is (ya: tampilkan pesan) not (tidak)
+:Simpan delegasi, catat di audit trail;
+:Kirim notifikasi ke pejabat penerima;
+|Pejabat Penerima|
+:Menerima dan memutuskan pengajuan\nselama periode aktif;
+|Sistem|
+:Nonaktifkan delegasi saat periode berakhir\natau dicabut Kepala Dinas;
+:Kembalikan antrean ke Kepala Dinas;
+stop
+@enduml

@@ -1,0 +1,35 @@
+flowchart TD
+    A(["Mulai"]) --> B{"Cara input data aset?"}
+    B -->|Manual| C[/"Admin Dinas memilih kategori<br/>dan subkategori, mis. Kendaraan > Mobil"/]
+    B -->|Impor Excel| C1[/"Admin Dinas mengunggah file Excel<br/>berisi kode kategori tiap baris"/]
+    C1 --> C2{"Data valid?<br/>kategori ada, kode unik,<br/>kolom wajib terisi"}
+    C2 -->|Tidak| C3[/"Tampilkan baris yang salah"/] --> C1
+    C2 -->|Ya| D
+    C --> C4[/"Isi data umum: nama, kode inventaris BMD<br/>(boleh kosong untuk ruangan), lokasi,<br/>kondisi, deskripsi, foto"/]
+    C4 --> C5{"Tipe detail kategori?"}
+    C5 -->|Ruangan| C6[/"Isi detail ruangan:<br/>gedung, lantai, kapasitas,<br/>luas, fasilitas"/]
+    C5 -->|Kendaraan| C7[/"Isi detail kendaraan:<br/>nomor polisi, merek, tahun,<br/>kapasitas penumpang, wajib sopir dinas"/]
+    C5 -->|Umum| D
+    C6 --> D
+    C7 --> D["Simpan aset<br/>sistem membuat kode_aset AST-xxxx / RNG-xxxx<br/>status: tersedia"]
+    D --> D1["Syarat dokumen default kategori<br/>otomatis terpasang, mis. SIM untuk kendaraan"]
+    D1 --> E[/"Admin Dinas mengatur tingkat akses"/]
+    E --> F{"Tingkat akses?"}
+    F -->|Tidak dapat dipinjam| G["Aset hanya tercatat di inventaris"] --> Z
+    F -->|Internal dinas| H["Hanya pegawai dinas pemilik"]
+    F -->|Antar dinas| I{"Semua dinas?"}
+    I -->|Ya| I1["Semua pegawai Pemkot"]
+    I -->|Tidak| I2[/"Pilih daftar dinas yang diizinkan"/]
+    F -->|Publik| J[/"Semua aktor + isi tarif retribusi publik"/]
+    H --> K
+    I1 --> K
+    I2 --> K
+    J --> K[/"Tambah syarat dokumen khusus aset<br/>dan durasi maksimal peminjaman"/]
+    K --> L["Kepala Dinas meninjau daftar aset dinasnya"]
+    L --> M{"Termasuk aset kecil?"}
+    M -->|Ya| M1["Tandai cukup_admin = true<br/>cukup disetujui Admin Dinas"]
+    M -->|Tidak| M2["cukup_admin = false<br/>wajib persetujuan Kepala Dinas"]
+    M1 --> N["Catat perubahan di audit trail"]
+    M2 --> N
+    N --> O[/"Aset tampil di katalog<br/>sesuai tingkat akses, bisa difilter per kategori"/]
+    O --> Z(["Selesai"])
