@@ -43,3 +43,41 @@ export const authenticate = asyncHandler(async (req, res, next) => {
 
   next();
 });
+
+// Untuk endpoint yang boleh diakses tanpa login (mis. katalog publik UC-17), tapi
+// tetap personalisasi hasil kalau pengguna KEBETULAN login.
+export const optionalAuth = asyncHandler(async (req, res, next) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+
+  if (!token) {
+    req.user = null;
+    return next();
+  }
+
+  const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
+  if (authError || !authData?.user) {
+    req.user = null;
+    return next();
+  }
+
+  const { data: userRow } = await supabaseAdmin
+    .from('users')
+    .select('id, role_id, opd_id, nama, email, status, pejabat_struktural, roles(nama)')
+    .eq('id', authData.user.id)
+    .maybeSingle();
+
+  req.user = userRow && userRow.status === 'aktif'
+    ? {
+        id: userRow.id,
+        roleId: userRow.role_id,
+        role: userRow.roles?.nama,
+        opdId: userRow.opd_id,
+        nama: userRow.nama,
+        email: userRow.email,
+        pejabatStruktural: userRow.pejabat_struktural,
+      }
+    : null;
+
+  next();
+});

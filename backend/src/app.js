@@ -4,6 +4,7 @@ import helmet from "helmet";
 import akunRoutes from "./modules/akun/akun.routes.js";
 import opdRoutes from "./modules/master-data/opd.routes.js";
 import kategoriRoutes from "./modules/master-data/kategori.routes.js";
+import asetRoutes from "./modules/aset/aset.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -28,6 +29,7 @@ app.use("/api/me", akunRoutes);
 // Modul 1: Master data (OPD, Kategori, Jam Operasional)
 app.use("/api/opd", opdRoutes);
 app.use("/api/kategori", kategoriRoutes);
+app.use("/api/aset", asetRoutes);
 // Tambahkan modul lain di sini seiring progres, contoh:
 // app.use('/api/kategori', kategoriRoutes);
 // app.use('/api/aset', asetRoutes);
