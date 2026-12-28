@@ -9,6 +9,7 @@ Pemerintah Kota Pekanbaru, serta peminjamannya oleh pegawai OPD, OPD lain, dan m
 Semua peminjaman gratis. Data saat ini **dummy**; jangan pernah memakai NIK, NIP, atau data warga asli.
 
 Dokumen acuan (sumber kebenaran untuk aturan bisnis) ada di `docs/`:
+
 - `docs/use-case.md` — use case, matriks hak akses, keputusan desain
 - `docs/erd.mmd` — ERD (29 tabel)
 - `docs/flowchart/`, `docs/activity/` — alur proses
@@ -18,14 +19,16 @@ Jika kode dan dokumen bertentangan, ikuti dokumen dan sebutkan perbedaannya di P
 ## Stack dan struktur
 
 ```
-backend/    Node.js + Express.js (REST API, semua aturan bisnis)
-frontend/   React (Vite) + Tailwind CSS
-database/   migrations/*.sql dan seeds/*.sql untuk Supabase PostgreSQL
-docs/       dokumen acuan
+backend/
+  src/        Node.js + Express.js (REST API, semua aturan bisnis)
+  database/   migrations/*.sql dan seeds/*.sql untuk Supabase PostgreSQL
+frontend/     React (Vite) + Tailwind CSS
+docs/         dokumen acuan
 ```
 
 - Database: Supabase PostgreSQL. File: Supabase Storage (bucket privat). Login: Supabase Auth.
-- Backend: `src/config`, `src/middleware` (autentikasi, `authorize()`), `src/modules/<modul>/` (route, controller, service), `src/jobs` (node-cron).
+- Backend: `backend/src/config`, `src/middleware` (autentikasi, `authorize()`), `src/modules/<modul>/` (route, controller, service), `src/jobs` (node-cron).
+- Migrasi: jalankan berurutan dari `backend/database/migrations/`, lalu seed dari `backend/database/seeds/`.
 - Frontend hanya memakai Supabase untuk login. Semua baca-tulis data lewat API Express.
 
 ## Perintah
@@ -84,13 +87,13 @@ Salin `backend/.env.example` ke `backend/.env` dan isi nilainya. Jangan pernah c
 - JavaScript (ES modules), async/await, tanpa callback bertingkat.
 - Nama tabel dan kolom mengikuti ERD (bahasa Indonesia, snake_case). Kode: camelCase untuk variabel, PascalCase untuk komponen React.
 - Respons API: `{ status: 'success', data }` atau `{ status: 'fail', message }` dengan kode HTTP yang tepat (400, 401, 403, 404, 409).
-- Perubahan skema selalu lewat file migrasi baru di `database/migrations/` (format `YYYYMMDDHHMM_deskripsi.sql`); jangan mengubah migrasi lama.
+- Perubahan skema selalu lewat file migrasi baru di `backend/database/migrations/` (format `YYYYMMDDHHMM_deskripsi.sql`); jangan mengubah migrasi lama.
 - Teks antarmuka dalam bahasa Indonesia, kalimat biasa (bukan Title Case).
 
 ## Pengujian
 
 - Tambah atau perbarui tes untuk setiap aturan bisnis yang kamu sentuh, terutama nomor 2, 3, 5, 8, dan 9 di atas.
-- Pakai data dummy dari `database/seeds/`.
+- Pakai data dummy dari `backend/database/seeds/`.
 
 ## Git dan PR
 
