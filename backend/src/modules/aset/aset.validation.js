@@ -72,3 +72,10 @@ export const blokirJadwalSchema = z
     alasan: z.string().max(255).optional().nullable(),
   })
   .refine((d) => d.selesai > d.mulai, { message: 'Waktu selesai harus setelah waktu mulai.', path: ['selesai'] });
+
+export const ketersediaanQuerySchema = z
+  .object({
+    mulai: z.iso.datetime({ offset: true, message: 'mulai harus format ISO, mis. 2027-01-10T08:00:00+07:00' }),
+    selesai: z.iso.datetime({ offset: true, message: 'selesai harus format ISO, mis. 2027-01-10T12:00:00+07:00' }),
+  })
+  .refine((d) => new Date(d.selesai) > new Date(d.mulai), { message: 'Waktu selesai harus setelah waktu mulai.', path: ['selesai'] });

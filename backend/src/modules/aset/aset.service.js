@@ -56,6 +56,27 @@ export async function getAsetById(id) {
   return data;
 }
 
+// ================= HELPER: KEPEMILIKAN (aturan bisnis #2) =================
+// Data aset untuk pengelolaan hanya boleh diakses OPD pemiliknya. Super Admin tidak dibatasi.
+// Dipanggil di SERVICE (bukan hanya route), sesuai AGENTS.md.
+
+export function isPengelolaAset(aset, user) {
+  if (!user) return false;
+  if (user.role === 'super_admin') return true;
+  return Boolean(user.opdId) && aset.opd_id === user.opdId;
+}
+
+export function pastikanMilikOpd(aset, user) {
+  if (!isPengelolaAset(aset, user)) throw new AppError('Aset ini bukan milik OPD kamu.', 403);
+}
+
+// Ambil aset sekaligus memastikan user boleh mengelolanya.
+export async function getAsetMilikUser(id, user) {
+  const aset = await getAsetById(id);
+  pastikanMilikOpd(aset, user);
+  return aset;
+}
+
 // ================= CREATE =================
 
 export async function createAset(payload, user) {
@@ -126,10 +147,11 @@ export async function createAset(payload, user) {
 // ================= UPDATE =================
 
 export async function updateAset(id, payload, user) {
-  const existing = await getAsetById(id);
+  const existing = await getAsetMilikUser(id, user);
 
-  if (user.role === 'admin_opd' && existing.opd_id !== user.opdId) {
-    throw new AppError('Aset ini bukan milik OPD kamu.', 403);
+  // Memindahkan aset ke OPD lain hanya boleh oleh Super Admin.
+  if (payload.opd_id !== undefined && payload.opd_id !== existing.opd_id && user.role !== 'super_admin') {
+    throw new AppError('Hanya Super Admin yang bisa memindahkan aset ke OPD lain.', 403);
   }
 
   const { ruangan_detail, kendaraan_detail, ...asetFields } = payload;
@@ -158,11 +180,7 @@ export async function updateAset(id, payload, user) {
 // ================= DELETE =================
 
 export async function deleteAset(id, user) {
-  const existing = await getAsetById(id);
-
-  if (user.role === 'admin_opd' && existing.opd_id !== user.opdId) {
-    throw new AppError('Aset ini bukan milik OPD kamu.', 403);
-  }
+  await getAsetMilikUser(id, user);
 
   const { data: dipakai } = await supabaseAdmin
     .from('detail_peminjaman')
@@ -211,7 +229,19 @@ export async function listKatalog(user) {
   const role = user?.role ?? 'masyarakat'; // belum login dianggap masyarakat (katalog publik)
   const opdId = user?.opdId ?? null;
 
-  return semuaAset.filter((aset) => bisaDilihat(aset, role, opdId));
+  return semuaAset
+    .filter((aset) => bisaDilihat(aset, role, opdId))
+    .map((aset) => bentukKatalog(aset, user));
+}
+
+// Kolom yang hanya untuk pengelola. Daftar OPD whitelist (akses_opd) tidak pernah dikirim di katalog.
+const KOLOM_INTERNAL = ['kode_inventaris', 'semua_opd', 'cukup_admin', 'created_at'];
+
+function bentukKatalog(aset, user) {
+  const { akses_opd: _whitelist, ...sisa } = aset;
+  if (isPengelolaAset(aset, user)) return sisa;
+  for (const kolom of KOLOM_INTERNAL) delete sisa[kolom];
+  return sisa;
 }
 
 function bisaDilihat(aset, role, opdId) {
@@ -241,10 +271,12 @@ function bisaDilihat(aset, role, opdId) {
 
 const BUCKET_FOTO = 'aset-foto';
 
-export async function tambahFotoAset(asetId, file) {
-  await getAsetById(asetId); // pastikan aset ada
+export async function tambahFotoAset(asetId, file, user) {
+  await getAsetMilikUser(asetId, user);
 
-  const path = `${asetId}/${Date.now()}-${file.originalname.replace(/\s+/g, '-')}`;
+  // Nama file dari pengguna dibersihkan: hanya huruf, angka, titik, minus, garis bawah.
+  const namaAman = file.originalname.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^[.-]+/, '').slice(-80) || 'foto';
+  const path = `${asetId}/${Date.now()}-${namaAman}`;
   const { error: errUpload } = await supabaseAdmin.storage
     .from(BUCKET_FOTO)
     .upload(path, file.buffer, { contentType: file.mimetype });
@@ -259,11 +291,16 @@ export async function tambahFotoAset(asetId, file) {
   return data;
 }
 
-export async function hapusFotoAset(fotoId) {
+export async function hapusFotoAset(asetId, fotoId, user) {
+  await getAsetMilikUser(asetId, user);
+
+  // Foto harus milik aset yang ada di URL, supaya tidak bisa menghapus foto aset OPD lain
+  // lewat /api/aset/<aset-sendiri>/foto/<id-foto-aset-lain>.
   const { data: foto, error: errGet } = await supabaseAdmin
     .from('aset_foto')
     .select('*')
     .eq('id', fotoId)
+    .eq('aset_id', asetId)
     .maybeSingle();
   if (errGet) throw new AppError('Gagal mengambil data foto.', 500);
   if (!foto) throw new AppError('Foto tidak ditemukan.', 404);
@@ -271,4 +308,5 @@ export async function hapusFotoAset(fotoId) {
   await supabaseAdmin.storage.from(BUCKET_FOTO).remove([foto.path]);
   const { error } = await supabaseAdmin.from('aset_foto').delete().eq('id', fotoId);
   if (error) throw new AppError('Gagal menghapus foto.', 500);
+  return foto;
 }

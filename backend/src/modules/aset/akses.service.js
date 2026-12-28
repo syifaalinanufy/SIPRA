@@ -1,10 +1,10 @@
 import { supabaseAdmin } from '../../config/supabase.js';
 import { AppError } from '../../utils/response.js';
-import { getAsetById } from './aset.service.js';
+import { getAsetMilikUser } from './aset.service.js';
 
 // UC-13: atur apakah aset ini terbuka untuk semua OPD, atau hanya OPD tertentu (whitelist).
-export async function setAksesOpd(asetId, { semua_opd, opd_ids }) {
-  await getAsetById(asetId);
+export async function setAksesOpd(asetId, { semua_opd, opd_ids }, user) {
+  await getAsetMilikUser(asetId, user);
 
   const { error: errUpdate } = await supabaseAdmin.from('aset').update({ semua_opd }).eq('id', asetId);
   if (errUpdate) throw new AppError('Gagal memperbarui pengaturan akses.', 500);
@@ -18,17 +18,13 @@ export async function setAksesOpd(asetId, { semua_opd, opd_ids }) {
     if (error) throw new AppError('Gagal menyimpan daftar OPD yang diizinkan.', 500);
   }
 
-  return getAsetById(asetId);
+  return getAsetMilikUser(asetId, user);
 }
 
 // UC-36: Kepala OPD menetapkan suatu aset sebagai "aset kecil" (cukup disetujui Admin OPD,
 // tidak perlu naik ke Kepala OPD). Hanya berlaku untuk aset milik OPD Kepala OPD tersebut.
 export async function setAsetKecil(asetId, { cukup_admin }, user) {
-  const aset = await getAsetById(asetId);
-
-  if (user.role === 'kepala_opd' && aset.opd_id !== user.opdId) {
-    throw new AppError('Kamu hanya bisa menetapkan aset kecil untuk OPD kamu sendiri.', 403);
-  }
+  await getAsetMilikUser(asetId, user); // Kepala OPD hanya untuk aset OPD-nya sendiri
 
   const { data, error } = await supabaseAdmin
     .from('aset')

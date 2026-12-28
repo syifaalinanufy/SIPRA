@@ -75,12 +75,12 @@ where nama in (
     'aset.tetapkan_kecil', 'pengajuan.setujui', 'delegasi.kelola', 'laporan.lihat_opd'
 );
 
--- Pegawai OPD: ajukan, lihat aset, lapor penyelesaian
+-- Pegawai OPD: ajukan, lapor penyelesaian (melihat aset cukup lewat katalog)
 insert into role_permissions (role_id, permission_id)
 select (select id from roles where nama = 'pegawai'), id from permissions
-where nama in ('aset.lihat', 'pengajuan.buat', 'pengajuan.ubah', 'pengajuan.batal', 'penyelesaian.lapor');
+where nama in ('pengajuan.buat', 'pengajuan.ubah', 'pengajuan.batal', 'penyelesaian.lapor');
 
--- Masyarakat: ajukan (setelah login), lihat aset publik, lapor penyelesaian
+-- Masyarakat: ajukan (setelah login), lapor penyelesaian (melihat aset publik lewat katalog)
 insert into role_permissions (role_id, permission_id)
 select (select id from roles where nama = 'masyarakat'), id from permissions
-where nama in ('aset.lihat', 'pengajuan.buat', 'pengajuan.ubah', 'pengajuan.batal', 'penyelesaian.lapor');
+where nama in ('pengajuan.buat', 'pengajuan.ubah', 'pengajuan.batal', 'penyelesaian.lapor');

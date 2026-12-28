@@ -20,6 +20,15 @@ describe('scopeOpd (aturan bisnis #2: batas data per OPD)', () => {
     expect(req.opdScope).toBeNull();
   });
 
+  it('akun tanpa OPD (masyarakat) ditolak, bukan dibiarkan tanpa filter', () => {
+    const req = { user: { role: 'masyarakat', opdId: null } };
+    const res = fakeRes();
+    let lanjut = false;
+    scopeOpd(req, res, () => { lanjut = true; });
+    expect(lanjut).toBe(false);
+    expect(res.statusCode).toBe(403);
+  });
+
   it('assertOwnsOpd menolak data OPD lain dengan 403', () => {
     const res = fakeRes();
     expect(assertOwnsOpd({ user: { role: 'kepala_opd', opdId: 1 } }, res, 2)).toBe(false);
