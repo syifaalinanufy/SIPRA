@@ -6,6 +6,7 @@ import opdRoutes from "./modules/master-data/opd.routes.js";
 import kategoriRoutes from "./modules/master-data/kategori.routes.js";
 import asetRoutes from "./modules/aset/aset.routes.js";
 import pengajuanRoutes from "./modules/peminjaman/pengajuan.routes.js";
+import pengajuanMasukRoutes from "./modules/peminjaman/keputusan.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -34,6 +35,7 @@ app.use("/api/aset", asetRoutes);
 
 // Modul 2: Peminjaman
 app.use("/api/pengajuan", pengajuanRoutes);
+app.use("/api/pengajuan-masuk", pengajuanMasukRoutes);
 // Tambahkan modul lain di sini seiring progres, contoh:
 // app.use('/api/kategori', kategoriRoutes);
 // app.use('/api/aset', asetRoutes);

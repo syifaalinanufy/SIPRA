@@ -6,7 +6,7 @@ import { jenisPeminjamanUntuk } from './aksesAset.js';
 // UC-19 s.d. UC-22: buat pengajuan, unggah dokumen, kirim, batalkan, dan lihat pengajuan sendiri.
 // Verifikasi dan persetujuan (UC-23, UC-24) menyusul di modul yang sama.
 
-const BUCKET_DOKUMEN = 'dokumen-peminjaman';
+export const BUCKET_DOKUMEN = 'dokumen-peminjaman';
 const STATUS_BISA_DIUBAH = ['draf', 'perlu_revisi'];
 const STATUS_BISA_DIBATALKAN = ['draf', 'menunggu_verifikasi', 'perlu_revisi', 'menunggu_persetujuan', 'disetujui'];
 // Kewajiban tanggung jawab barang yang masih terbuka (aturan bisnis #9)
@@ -204,27 +204,43 @@ async function ambilPengajuanMilik(user, id) {
   return data;
 }
 
-async function lengkapi(pengajuan) {
-  const [detail, dokumen] = await Promise.all([
+// Rincian pengajuan: aset, syarat beserta dokumennya, dan riwayat keputusan.
+// denganTautan: tambahkan tautan unduh sementara (5 menit) untuk dokumen, dipakai peninjau.
+export async function lengkapiPengajuan(pengajuan, { denganTautan = false } = {}) {
+  const [detail, dokumen, riwayat] = await Promise.all([
     supabaseAdmin.from('detail_peminjaman').select('aset_id').eq('peminjaman_id', pengajuan.id),
     supabaseAdmin.from('dokumen_peminjaman').select('id, syarat_id, file_path, uploaded_at').eq('peminjaman_id', pengajuan.id),
+    supabaseAdmin.from('persetujuan').select('tahap, peran, keputusan, catatan, waktu')
+      .eq('peminjaman_id', pengajuan.id).order('waktu'),
   ]);
-  if (detail.error || dokumen.error) throw new AppError('Gagal mengambil rincian pengajuan.', 500);
+  if (detail.error || dokumen.error || riwayat.error) throw new AppError('Gagal mengambil rincian pengajuan.', 500);
+
+  const tautan = new Map();
+  if (denganTautan && dokumen.data.length) {
+    await Promise.all(dokumen.data.map(async (d) => {
+      const { data } = await supabaseAdmin.storage.from(BUCKET_DOKUMEN).createSignedUrl(d.file_path, 300);
+      tautan.set(d.id, data?.signedUrl ?? null);
+    }));
+  }
 
   const asetList = await ambilAset(detail.data.map((d) => d.aset_id));
   const syarat = await syaratBerlaku(asetList, pengajuan.jenis_peminjaman);
   return {
     ...pengajuan,
-    aset: asetList.map((a) => ({ id: a.id, nama: a.nama, kode_aset: a.kode_aset, jenis: a.jenis })),
+    aset: asetList.map((a) => ({ id: a.id, nama: a.nama, kode_aset: a.kode_aset, jenis: a.jenis, cukup_admin: a.cukup_admin })),
     syarat_dokumen: syarat.map((s) => ({
       ...s,
-      dokumen: dokumen.data.filter((d) => d.syarat_id === s.id).map(({ id, uploaded_at }) => ({ id, uploaded_at })),
+      dokumen: dokumen.data
+        .filter((d) => d.syarat_id === s.id)
+        .map(({ id, uploaded_at }) => ({ id, uploaded_at, ...(denganTautan ? { url: tautan.get(id) } : {}) })),
     })),
+    // Riwayat tanpa identitas peninjau; catatan revisi dibutuhkan peminjam untuk memperbaiki.
+    riwayat: riwayat.data.map(({ tahap, peran, keputusan, catatan, waktu }) => ({ tahap, peran, keputusan, catatan, waktu })),
   };
 }
 
 export async function getPengajuan(user, id) {
-  return lengkapi(await ambilPengajuanMilik(user, id));
+  return lengkapiPengajuan(await ambilPengajuanMilik(user, id));
 }
 
 export async function listPengajuanSaya(user, { status }) {
@@ -291,7 +307,7 @@ export async function hapusDokumen(user, id, dokumenId) {
 // ================= KIRIM =================
 
 export async function kirimPengajuan(user, id) {
-  const pengajuan = await lengkapi(await ambilPengajuanMilik(user, id));
+  const pengajuan = await lengkapiPengajuan(await ambilPengajuanMilik(user, id));
   if (!STATUS_BISA_DIUBAH.includes(pengajuan.status)) {
     throw new AppError('Pengajuan ini sudah dikirim atau tidak bisa dikirim lagi.', 409);
   }

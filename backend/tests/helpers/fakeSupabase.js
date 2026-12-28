@@ -188,6 +188,12 @@ export const supabaseAdmin = {
         state.storage.push({ aksi: "upload", bucket, path });
         return { error: null };
       },
+      createSignedUrl: async (path, detik) => ({
+        data: {
+          signedUrl: `https://signed.test/${bucket}/${path}?exp=${detik}`,
+        },
+        error: null,
+      }),
       remove: async (paths) => {
         paths.forEach((path) =>
           state.storage.push({ aksi: "remove", bucket, path }),
