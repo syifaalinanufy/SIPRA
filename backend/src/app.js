@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import opdRoutes from './modules/master-data/opd.routes.js';
+import kategoriRoutes from './modules/master-data/kategori.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -14,6 +15,7 @@ app.get('/api/health', (req, res) => res.json({ status: 'success', data: { messa
 
 // Modul 1: Master data (OPD, Kategori, Jam Operasional)
 app.use('/api/opd', opdRoutes);
+app.use('/api/kategori', kategoriRoutes);
 // Tambahkan modul lain di sini seiring progres, contoh:
 // app.use('/api/kategori', kategoriRoutes);
 // app.use('/api/aset', asetRoutes);
