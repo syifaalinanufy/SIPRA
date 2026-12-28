@@ -2,6 +2,7 @@
 // Setiap tes mengatur `state` (token yang valid, isi tabel users, izin per peran, dll).
 export const state = {
   storage: [], // catatan panggilan Storage: { aksi, bucket, path }
+  rpc: {}, // nama fungsi database -> (args) => ({ data, error })
   tokens: {}, // token -> auth user id
   users: {}, // id -> baris tabel users (dengan roles: { nama })
   permissions: {}, // role_id -> ['izin.a', 'izin.b']
@@ -16,6 +17,7 @@ export function resetState() {
   state.opd = {};
   state.tables = {};
   state.storage = [];
+  state.rpc = {};
 }
 
 // 'peminjaman.status' -> row.peminjaman.status (filter pada tabel yang di-embed)
@@ -176,6 +178,10 @@ class Query {
 
 export const supabaseAdmin = {
   from: (table) => new Query(table),
+  rpc: async (nama, args) =>
+    state.rpc[nama]
+      ? state.rpc[nama](args)
+      : { data: null, error: { message: `rpc ${nama} belum diatur di tes` } },
   storage: {
     from: (bucket) => ({
       upload: async (path) => {
