@@ -1,21 +1,33 @@
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import opdRoutes from './modules/master-data/opd.routes.js';
-import kategoriRoutes from './modules/master-data/kategori.routes.js';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import akunRoutes from "./modules/akun/akun.routes.js";
+import opdRoutes from "./modules/master-data/opd.routes.js";
+import kategoriRoutes from "./modules/master-data/kategori.routes.js";
+import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 const app = express();
 
 app.use(helmet());
-app.use(cors()); // saat produksi, batasi origin ke domain frontend SIPRA
+// Hanya frontend SIPRA yang boleh memanggil API dari browser.
+// Bisa lebih dari satu alamat, dipisah koma, mis. http://localhost:5173,https://sipra.example.go.id
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
+  .split(",")
+  .map((url) => url.trim())
+  .filter(Boolean);
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
-app.get('/api/health', (req, res) => res.json({ status: 'success', data: { message: 'SIPRA API hidup' } }));
+app.get("/api/health", (req, res) =>
+  res.json({ status: "success", data: { message: "SIPRA API hidup" } }),
+);
+
+// Akun yang sedang login
+app.use("/api/me", akunRoutes);
 
 // Modul 1: Master data (OPD, Kategori, Jam Operasional)
-app.use('/api/opd', opdRoutes);
-app.use('/api/kategori', kategoriRoutes);
+app.use("/api/opd", opdRoutes);
+app.use("/api/kategori", kategoriRoutes);
 // Tambahkan modul lain di sini seiring progres, contoh:
 // app.use('/api/kategori', kategoriRoutes);
 // app.use('/api/aset', asetRoutes);
