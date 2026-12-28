@@ -63,7 +63,7 @@ where nama in (
     'aset.lihat', 'aset.tambah', 'aset.ubah', 'aset.hapus', 'aset.impor_excel',
     'aset.atur_akses', 'aset.blokir_jadwal', 'aset.catat_pemeliharaan',
     'penyelesaian.verifikasi', 'penyelesaian.perpanjang',
-    'pengajuan.buat', 'pengajuan.verifikasi', 'pengajuan.setujui',
+    'pengajuan.buat', 'pengajuan.ubah', 'pengajuan.batal', 'pengajuan.verifikasi', 'pengajuan.setujui',
     'serah_terima.proses', 'pelanggaran.catat', 'pelanggaran.batalkan',
     'akun.kelola_internal', 'laporan.lihat_opd'
 );
@@ -72,7 +72,7 @@ where nama in (
 insert into role_permissions (role_id, permission_id)
 select (select id from roles where nama = 'kepala_opd'), id from permissions
 where nama in (
-    'aset.tetapkan_kecil', 'pengajuan.setujui', 'delegasi.kelola', 'laporan.lihat_opd'
+    'aset.lihat', 'aset.tetapkan_kecil', 'pengajuan.setujui', 'delegasi.kelola', 'laporan.lihat_opd'
 );
 
 -- Pegawai OPD: ajukan, lapor penyelesaian (melihat aset cukup lewat katalog)
