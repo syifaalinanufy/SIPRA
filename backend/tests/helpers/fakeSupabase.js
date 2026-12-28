@@ -1,11 +1,12 @@
 // Supabase palsu untuk tes: tidak memanggil jaringan.
 // Setiap tes mengatur `state` (token yang valid, isi tabel users, izin per peran, dll).
 export const state = {
-  tokens: {},          // token -> auth user id
-  users: {},           // id -> baris tabel users (dengan roles: { nama })
-  permissions: {},     // role_id -> ['izin.a', 'izin.b']
-  opd: {},             // id -> baris tabel opd
-  tables: {},          // nama tabel lain -> array baris
+  storage: [], // catatan panggilan Storage: { aksi, bucket, path }
+  tokens: {}, // token -> auth user id
+  users: {}, // id -> baris tabel users (dengan roles: { nama })
+  permissions: {}, // role_id -> ['izin.a', 'izin.b']
+  opd: {}, // id -> baris tabel opd
+  tables: {}, // nama tabel lain -> array baris
 };
 
 export function resetState() {
@@ -14,6 +15,35 @@ export function resetState() {
   state.permissions = {};
   state.opd = {};
   state.tables = {};
+  state.storage = [];
+}
+
+// 'peminjaman.status' -> row.peminjaman.status (filter pada tabel yang di-embed)
+const ambil = (row, path) =>
+  path.split(".").reduce((o, k) => (o == null ? o : o[k]), row);
+const nilai = (v) =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v)
+    ? new Date(v).getTime()
+    : v;
+function cocok(op, a, b) {
+  switch (op) {
+    case "eq":
+      return String(a) === String(b);
+    case "neq":
+      return String(a) !== String(b);
+    case "in":
+      return b.map(String).includes(String(a));
+    case "lt":
+      return nilai(a) < nilai(b);
+    case "gt":
+      return nilai(a) > nilai(b);
+    case "ilike":
+      return String(a)
+        .toLowerCase()
+        .includes(b.replace(/%/g, "").toLowerCase());
+    default:
+      return true;
+  }
 }
 
 class Query {
@@ -21,65 +51,188 @@ class Query {
     this.table = table;
     this.filters = [];
     this.limitN = null;
+    this.ops = [];
+    this.mode = "select";
+    this.payload = null;
   }
-  select() { return this; }
-  order() { return this; }
-  eq(column, value) { this.filters.push([column, value]); return this; }
-  limit(n) { this.limitN = n; return this; }
+  insert(rows) {
+    this.mode = "insert";
+    this.payload = rows;
+    return this;
+  }
+  update(values) {
+    this.mode = "update";
+    this.payload = values;
+    return this;
+  }
+  delete() {
+    this.mode = "delete";
+    return this;
+  }
+  like(column, pattern) {
+    this.ops.push(["ilike", column, pattern]);
+    return this;
+  }
+
+  // Menjalankan insert/update/delete pada state.tables, lalu mengembalikan baris yang terkena.
+  jalankan() {
+    // Seperti Supabase asli, hasil query adalah salinan, bukan objek yang sama dengan isi tabel.
+    if (this.mode === "select") return structuredClone(this.rows());
+    const tabel = (state.tables[this.table] ||= []);
+    if (this.mode === "insert") {
+      const baru = (
+        Array.isArray(this.payload) ? this.payload : [this.payload]
+      ).map((r) => ({
+        id: Math.max(0, ...tabel.map((t) => Number(t.id) || 0)) + 1,
+        ...r,
+      }));
+      tabel.push(...baru);
+      return structuredClone(baru);
+    }
+    const kena = this.rows();
+    if (this.mode === "update")
+      kena.forEach((r) => Object.assign(r, this.payload));
+    if (this.mode === "delete")
+      state.tables[this.table] = tabel.filter((r) => !kena.includes(r));
+    return structuredClone(kena);
+  }
+  select() {
+    return this;
+  }
+  order() {
+    return this;
+  }
+  eq(column, value) {
+    this.filters.push([column, value]);
+    this.ops.push(["eq", column, value]);
+    return this;
+  }
+  neq(column, value) {
+    this.ops.push(["neq", column, value]);
+    return this;
+  }
+  in(column, values) {
+    this.ops.push(["in", column, values]);
+    return this;
+  }
+  lt(column, value) {
+    this.ops.push(["lt", column, value]);
+    return this;
+  }
+  gt(column, value) {
+    this.ops.push(["gt", column, value]);
+    return this;
+  }
+  ilike(column, pattern) {
+    this.ops.push(["ilike", column, pattern]);
+    return this;
+  }
+  limit(n) {
+    this.limitN = n;
+    return this;
+  }
 
   rows() {
     const get = (col) => this.filters.find(([c]) => c === col)?.[1];
-    if (this.table === 'users') {
-      const u = state.users[get('id')];
+    if (this.table === "users") {
+      const u = state.users[get("id")];
       return u ? [u] : [];
     }
-    if (this.table === 'opd') {
-      const o = state.opd[get('id')];
+    if (this.table === "opd") {
+      const o = state.opd[get("id")];
       return o ? [o] : [];
     }
-    if (this.table === 'role_permissions') {
-      const names = state.permissions[get('role_id')] || [];
-      const wanted = get('permissions.nama');
+    if (this.table === "role_permissions") {
+      const names = state.permissions[get("role_id")] || [];
+      const wanted = get("permissions.nama");
       return names
         .filter((n) => wanted === undefined || n === wanted)
         .map((n) => ({ permission_id: n, permissions: { nama: n } }));
     }
     let rows = state.tables[this.table] || [];
-    for (const [c, v] of this.filters) rows = rows.filter((r) => String(r[c]) === String(v));
+    for (const [op, col, val] of this.ops)
+      rows = rows.filter((r) => cocok(op, ambil(r, col), val));
     return this.limitN ? rows.slice(0, this.limitN) : rows;
   }
 
-  single() { const r = this.rows(); return Promise.resolve(r.length === 1 ? { data: r[0], error: null } : { data: null, error: { message: 'not found' } }); }
-  maybeSingle() { return Promise.resolve({ data: this.rows()[0] ?? null, error: null }); }
-  then(resolve, reject) { return Promise.resolve({ data: this.rows(), error: null }).then(resolve, reject); }
+  single() {
+    const r = this.jalankan();
+    return Promise.resolve(
+      r.length === 1
+        ? { data: r[0], error: null }
+        : { data: null, error: { message: "not found" } },
+    );
+  }
+  maybeSingle() {
+    return Promise.resolve({ data: this.jalankan()[0] ?? null, error: null });
+  }
+  then(resolve, reject) {
+    return Promise.resolve({ data: this.jalankan(), error: null }).then(
+      resolve,
+      reject,
+    );
+  }
 }
 
 export const supabaseAdmin = {
   from: (table) => new Query(table),
+  storage: {
+    from: (bucket) => ({
+      upload: async (path) => {
+        state.storage.push({ aksi: "upload", bucket, path });
+        return { error: null };
+      },
+      remove: async (paths) => {
+        paths.forEach((path) =>
+          state.storage.push({ aksi: "remove", bucket, path }),
+        );
+        return { error: null };
+      },
+    }),
+  },
   auth: {
     getUser: async (token) => {
       const id = state.tokens[token];
-      return id ? { data: { user: { id } }, error: null } : { data: { user: null }, error: { message: 'invalid' } };
+      return id
+        ? { data: { user: { id } }, error: null }
+        : { data: { user: null }, error: { message: "invalid" } };
     },
   },
 };
 
 // Data contoh yang dipakai beberapa tes
-export const ADMIN_DISPORA = '00000000-0000-0000-0000-000000000002';
-export const SUPER_ADMIN = '00000000-0000-0000-0000-000000000001';
+export const ADMIN_DISPORA = "00000000-0000-0000-0000-000000000002";
+export const SUPER_ADMIN = "00000000-0000-0000-0000-000000000001";
 
 export function seedUmum() {
-  state.opd[1] = { id: 1, kode: 'DISPORA', nama: 'Dinas Pemuda dan Olahraga', jenis_opd: 'dinas' };
-  state.tokens['token-admin'] = ADMIN_DISPORA;
-  state.tokens['token-super'] = SUPER_ADMIN;
+  state.opd[1] = {
+    id: 1,
+    kode: "DISPORA",
+    nama: "Dinas Pemuda dan Olahraga",
+    jenis_opd: "dinas",
+  };
+  state.tokens["token-admin"] = ADMIN_DISPORA;
+  state.tokens["token-super"] = SUPER_ADMIN;
   state.users[ADMIN_DISPORA] = {
-    id: ADMIN_DISPORA, role_id: 3, opd_id: 1, nama: 'Budi Santoso', email: 'admin.dispora@pekanbaru.go.id',
-    status: 'aktif', pejabat_struktural: false, roles: { nama: 'admin_opd' },
+    id: ADMIN_DISPORA,
+    role_id: 3,
+    opd_id: 1,
+    nama: "Budi Santoso",
+    email: "admin.dispora@pekanbaru.go.id",
+    status: "aktif",
+    pejabat_struktural: false,
+    roles: { nama: "admin_opd" },
   };
   state.users[SUPER_ADMIN] = {
-    id: SUPER_ADMIN, role_id: 5, opd_id: null, nama: 'Admin Super', email: 'superadmin@pekanbaru.go.id',
-    status: 'aktif', pejabat_struktural: false, roles: { nama: 'super_admin' },
+    id: SUPER_ADMIN,
+    role_id: 5,
+    opd_id: null,
+    nama: "Admin Super",
+    email: "superadmin@pekanbaru.go.id",
+    status: "aktif",
+    pejabat_struktural: false,
+    roles: { nama: "super_admin" },
   };
-  state.permissions[3] = ['aset.lihat', 'pengajuan.verifikasi'];
-  state.permissions[5] = ['opd.kelola', 'kategori.kelola'];
+  state.permissions[3] = ["aset.lihat", "pengajuan.verifikasi"];
+  state.permissions[5] = ["opd.kelola", "kategori.kelola"];
 }
