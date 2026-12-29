@@ -11,6 +11,7 @@ import pengajuanMasukRoutes from "./modules/peminjaman/keputusan.routes.js";
 import serahTerimaRoutes from "./modules/peminjaman/serahTerima.routes.js";
 import pelanggaranRoutes from "./modules/peminjaman/pelanggaran.routes.js";
 import verifikasiSuratRoutes from "./modules/peminjaman/suratVerifikasi.routes.js";
+import laporanRoutes from "./modules/laporan/laporan.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -37,6 +38,7 @@ app.use("/api/opd", opdRoutes);
 app.use("/api/kategori", kategoriRoutes);
 app.use("/api/aset", asetRoutes);
 app.use("/api", pemeliharaanRoutes);
+app.use("/api/laporan", laporanRoutes);
 
 // Modul 2: Peminjaman
 app.use("/api/pengajuan", pengajuanRoutes);
