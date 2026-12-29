@@ -135,6 +135,10 @@ export async function checkout(user, peminjamanId, detailId, input, file) {
     throw new AppError('Waktu peminjaman sudah berakhir, aset tidak bisa diserahkan lagi.', 409);
   }
 
+  // Aset hanya diserahkan bila surat izin sudah terbit (ditunjukkan peminjam saat pengambilan).
+  const { data: surat } = await supabaseAdmin.from('surat_izin').select('id').eq('peminjaman_id', p.id).maybeSingle();
+  if (!surat) throw new AppError('Surat izin untuk pengajuan ini belum terbit, aset belum bisa diserahkan.', 409);
+
   const detail = await ambilDetail(p.id, detailId);
   cekDataKendaraan(detail, input);
 

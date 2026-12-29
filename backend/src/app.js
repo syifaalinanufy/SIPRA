@@ -10,6 +10,7 @@ import pengajuanRoutes from "./modules/peminjaman/pengajuan.routes.js";
 import pengajuanMasukRoutes from "./modules/peminjaman/keputusan.routes.js";
 import serahTerimaRoutes from "./modules/peminjaman/serahTerima.routes.js";
 import pelanggaranRoutes from "./modules/peminjaman/pelanggaran.routes.js";
+import verifikasiSuratRoutes from "./modules/peminjaman/suratVerifikasi.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -42,6 +43,7 @@ app.use("/api/pengajuan", pengajuanRoutes);
 app.use("/api/pengajuan-masuk", pengajuanMasukRoutes);
 app.use("/api/serah-terima", serahTerimaRoutes);
 app.use("/api/pelanggaran", pelanggaranRoutes);
+app.use("/api/verifikasi-surat", verifikasiSuratRoutes); // publik, tanpa login
 // Tambahkan modul lain di sini seiring progres, contoh:
 // app.use('/api/kategori', kategoriRoutes);
 // app.use('/api/aset', asetRoutes);

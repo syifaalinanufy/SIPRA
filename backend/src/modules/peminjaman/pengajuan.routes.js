@@ -21,6 +21,7 @@ const uploadDokumen = multer({
 router.get('/', authenticate, pengajuanController.list);
 router.post('/', authenticate, authorize('pengajuan.buat'), pengajuanController.create);
 router.get('/:id', authenticate, pengajuanController.detail);
+router.get('/:id/surat', authenticate, pengajuanController.surat);
 router.post('/:id/dokumen', authenticate, authorize('pengajuan.ubah'), uploadDokumen.single('file'), pengajuanController.unggahDokumen);
 router.delete('/:id/dokumen/:dokumenId', authenticate, authorize('pengajuan.ubah'), pengajuanController.hapusDokumen);
 router.post('/:id/kirim', authenticate, authorize('pengajuan.buat'), pengajuanController.kirim);

@@ -4,6 +4,8 @@ export const keputusanSchema = z
   .object({
     keputusan: z.enum(['diterima', 'revisi', 'ditolak'], { message: 'keputusan harus diterima, revisi, atau ditolak.' }),
     catatan: z.string().trim().max(1000).optional().nullable(),
+    // Untuk persetujuan Kepala OPD/delegasi. Tidak pernah disimpan atau dicatat.
+    passphrase: z.string().max(200).optional(),
   })
   // Peminjam perlu tahu apa yang harus diperbaiki atau kenapa ditolak.
   .refine((d) => d.keputusan === 'diterima' || (d.catatan && d.catatan.length >= 5), {

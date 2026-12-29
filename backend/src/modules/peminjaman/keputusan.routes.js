@@ -10,6 +10,7 @@ const router = Router();
 // Persetujuan tidak memakai authorize() karena pejabat delegasi bisa berperan pegawai.
 router.get('/', authenticate, keputusanController.list);
 router.get('/:id', authenticate, keputusanController.detail);
+router.get('/:id/surat', authenticate, keputusanController.surat);
 router.post('/:id/verifikasi', authenticate, authorize('pengajuan.verifikasi'), keputusanController.verifikasi);
 router.post('/:id/persetujuan', authenticate, keputusanController.setujui);
 

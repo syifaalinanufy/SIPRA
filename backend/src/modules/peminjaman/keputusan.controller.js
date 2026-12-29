@@ -3,6 +3,7 @@ import { recordAudit } from '../../utils/auditLog.js';
 import { keputusanSchema, listMasukQuerySchema } from './keputusan.validation.js';
 import { idSchema } from './pengajuan.validation.js';
 import * as keputusanService from './keputusan.service.js';
+import { tautanSurat } from './suratIzin.service.js';
 
 function parse(schema, input) {
   const parsed = schema.safeParse(input);
@@ -28,14 +29,23 @@ export const detail = asyncHandler(async (req, res) => {
 
 export const verifikasi = asyncHandler(async (req, res) => {
   const id = idDari(req);
-  const { dataLama, dataBaru } = await keputusanService.verifikasi(req.user, id, parse(keputusanSchema, req.body ?? {}));
+  const { passphrase: _abaikan, ...keputusan } = parse(keputusanSchema, req.body ?? {});
+  const { dataLama, dataBaru } = await keputusanService.verifikasi(req.user, id, keputusan);
   await recordAudit({ userId: req.user.id, aksi: 'verifikasi_pengajuan', entitas: 'peminjaman', entitasId: id, dataLama, dataBaru });
   return success(res, { id, ...dataBaru });
 });
 
+export const surat = asyncHandler(async (req, res) => {
+  const id = idDari(req);
+  await keputusanService.detailMasuk(req.user, id); // memastikan peninjau berhak melihat pengajuan ini
+  return success(res, await tautanSurat(id));
+});
+
 export const setujui = asyncHandler(async (req, res) => {
   const id = idDari(req);
-  const { dataLama, dataBaru } = await keputusanService.setujui(req.user, id, parse(keputusanSchema, req.body ?? {}));
+  // Passphrase dipisahkan dan hanya diteruskan ke layanan TTE; tidak masuk audit_log.
+  const { passphrase, ...keputusan } = parse(keputusanSchema, req.body ?? {});
+  const { dataLama, dataBaru } = await keputusanService.setujui(req.user, id, keputusan, passphrase);
   await recordAudit({ userId: req.user.id, aksi: 'persetujuan_pengajuan', entitas: 'peminjaman', entitasId: id, dataLama, dataBaru });
   return success(res, { id, ...dataBaru });
 });

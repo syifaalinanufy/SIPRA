@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '../../config/supabase.js';
 import { AppError } from '../../utils/response.js';
 import { lengkapiPengajuan } from './pengajuan.service.js';
+import { terbitkanSurat, batalkanSurat } from './suratIzin.service.js';
 
 // UC-23: verifikasi oleh Admin OPD pemilik aset.
 // UC-24: persetujuan oleh Kepala OPD pemilik aset atau pejabat delegasi (a.n./Plh./Plt.),
@@ -60,6 +61,25 @@ async function ambilUntukPeninjau(user, id) {
     || (await delegasiAktif(user, p.opd_pemilik_id)).length > 0;
   if (!boleh) throw new AppError('Pengajuan tidak ditemukan.', 404);
   return p;
+}
+
+async function ambilPenandatangan(user) {
+  const { data, error } = await supabaseAdmin.from('users').select('id, nama, nip, jabatan, nik_ttd').eq('id', user.id).maybeSingle();
+  if (error || !data) throw new AppError('Gagal mengambil data penandatangan.', 500);
+  return data;
+}
+
+// Surat terbit dulu (barisnya unik per pengajuan, jadi juga mencegah dua persetujuan bersamaan),
+// lalu keputusan disimpan. Bila keputusan gagal, surat dibatalkan lagi.
+async function putuskanDenganSurat(args, opsiSurat) {
+  const surat = await terbitkanSurat(opsiSurat);
+  try {
+    await putuskan(args);
+  } catch (err) {
+    await batalkanSurat(surat);
+    throw err;
+  }
+  return surat;
 }
 
 async function putuskan(args) {
@@ -145,45 +165,65 @@ export async function verifikasi(user, id, { keputusan, catatan }) {
     ? (cukupAdmin ? 'disetujui' : 'menunggu_persetujuan')
     : STATUS_SETELAH.verifikasi[keputusan];
 
-  await putuskan({
+  const args = {
     p_peminjaman_id: p.id, p_status_lama: p.status, p_status_baru: statusBaru, p_user_id: user.id,
     p_delegasi_id: null, p_tahap: 'verifikasi', p_peran: 'admin_opd', p_keputusan: keputusan,
     p_catatan: catatan ?? null, p_sekaligus_setujui: cukupAdmin,
-  });
+  };
+  // Aset kecil: Admin OPD sekaligus menerbitkan surat izin bertanda QR (tanpa TTE).
+  const surat = cukupAdmin
+    ? await putuskanDenganSurat(args, { pengajuan: p, penandatangan: await ambilPenandatangan(user), metode: 'qr' })
+    : (await putuskan(args), null);
   await beriTahuPeminjam(p, ...NOTIF[statusBaru](p, catatan));
-  return { dataLama: { status: p.status }, dataBaru: { status: statusBaru, keputusan, catatan: catatan ?? null } };
+  return {
+    dataLama: { status: p.status },
+    dataBaru: { status: statusBaru, keputusan, catatan: catatan ?? null, nomor_surat: surat?.nomor_surat ?? null },
+  };
 }
 
 // ================= UC-24: PERSETUJUAN =================
 
-export async function setujui(user, id, { keputusan, catatan }) {
+// passphrase: hanya untuk keputusan "diterima" (tanda tangan elektronik). Tidak disimpan maupun di-log.
+export async function setujui(user, id, { keputusan, catatan }, passphrase = null) {
   const p = await ambilUntukPeninjau(user, id);
   if (p.peminjam_id === user.id) throw new AppError(...PESAN_RPC.PENGAJUAN_SENDIRI);
   if (p.status !== 'menunggu_persetujuan') throw new AppError('Pengajuan ini tidak sedang menunggu persetujuan.', 409);
 
   // Kepala OPD pemilik (dengan izin pengajuan.setujui), atau pejabat dengan delegasi aktif untuk OPD itu.
   let peran = null;
-  let delegasiId = null;
+  let delegasi = null;
   if (isKepalaPemilik(user, p) && (await punyaIzin(user, 'pengajuan.setujui'))) {
     peran = 'kepala_opd';
   } else {
-    const [d] = await delegasiAktif(user, p.opd_pemilik_id);
-    if (d) {
-      peran = 'delegasi';
-      delegasiId = d.id;
-    }
+    [delegasi] = await delegasiAktif(user, p.opd_pemilik_id);
+    if (delegasi) peran = 'delegasi';
   }
+  const delegasiId = delegasi?.id ?? null;
   if (!peran) throw new AppError('Hanya Kepala OPD pemilik aset atau pejabat yang menerima delegasi yang bisa menyetujui.', 403);
 
   const statusBaru = STATUS_SETELAH.persetujuan[keputusan];
-  await putuskan({
+  const args = {
     p_peminjaman_id: p.id, p_status_lama: p.status, p_status_baru: statusBaru, p_user_id: user.id,
     p_delegasi_id: delegasiId, p_tahap: 'persetujuan', p_peran: peran, p_keputusan: keputusan,
     p_catatan: catatan ?? null, p_sekaligus_setujui: false,
-  });
+  };
+
+  let surat = null;
+  if (keputusan === 'diterima') {
+    if (!passphrase) throw new AppError('Passphrase tanda tangan elektronik wajib diisi untuk menyetujui.', 400);
+    surat = await putuskanDenganSurat(args, {
+      pengajuan: p, penandatangan: await ambilPenandatangan(user), metode: 'tte',
+      keterangan: delegasi ? delegasi.jenis : 'langsung', delegasi, passphrase,
+    });
+  } else {
+    await putuskan(args);
+  }
   await beriTahuPeminjam(p, ...NOTIF[statusBaru](p, catatan));
   return {
     dataLama: { status: p.status },
-    dataBaru: { status: statusBaru, keputusan, catatan: catatan ?? null, peran, delegasi_id: delegasiId },
+    dataBaru: {
+      status: statusBaru, keputusan, catatan: catatan ?? null, peran, delegasi_id: delegasiId,
+      nomor_surat: surat?.nomor_surat ?? null,
+    },
   };
 }

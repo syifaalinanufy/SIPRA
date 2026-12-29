@@ -184,8 +184,8 @@ export const supabaseAdmin = {
       : { data: null, error: { message: `rpc ${nama} belum diatur di tes` } },
   storage: {
     from: (bucket) => ({
-      upload: async (path) => {
-        state.storage.push({ aksi: "upload", bucket, path });
+      upload: async (path, data) => {
+        state.storage.push({ aksi: "upload", bucket, path, data });
         return { error: null };
       },
       createSignedUrl: async (path, detik) => ({

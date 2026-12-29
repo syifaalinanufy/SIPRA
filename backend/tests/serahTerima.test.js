@@ -46,6 +46,7 @@ beforeEach(() => {
   state.tables.notifikasi = [];
   state.tables.audit_log = [];
   state.tables.pengaturan_sanksi = [{ id: 1, tenggat_penyelesaian_hari: 20 }];
+  state.tables.surat_izin = [{ id: 1, peminjaman_id: 1 }];
 
   // Versi tes dari simpan_serah_terima. Urutan, keunikan, dan perubahan status aslinya diuji di PostgreSQL;
   // di sini yang diuji adalah keputusan Express (data yang dikirim ke fungsi).
@@ -112,6 +113,14 @@ describe('checkout (UC-27)', () => {
     state.tables.peminjaman = [];
     pengajuan({ waktu_mulai: iso(-5 * JAM), waktu_selesai: iso(-1 * JAM) });
     expect((await kirim('checkout', 11, { kondisi: 'baik' })).status).toBe(409);
+  });
+
+  it('tanpa surat izin, aset belum bisa diserahkan (409)', async () => {
+    pengajuan();
+    state.tables.surat_izin = [];
+    const res = await kirim('checkout', 11, { kondisi: 'baik' });
+    expect(res.status).toBe(409);
+    expect(res.body.message).toContain('Surat izin');
   });
 
   it('pengajuan yang belum disetujui ditolak 409', async () => {

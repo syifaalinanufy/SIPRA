@@ -42,8 +42,8 @@ beforeEach(() => {
   state.permissions[3] = ['pengajuan.verifikasi', 'pengajuan.setujui', 'pengajuan.buat'];
   state.permissions[4] = ['pengajuan.buat', 'pengajuan.ubah', 'pengajuan.batal'];
   state.permissions[6] = ['pengajuan.setujui', 'delegasi.kelola'];
-  user(KEPALA_DISPORA, 'kepala', 6, 'kepala_opd', 1, { pejabat_struktural: true });
-  user(SEKRETARIS_DISPORA, 'sekretaris', 4, 'pegawai', 1, { pejabat_struktural: true });
+  user(KEPALA_DISPORA, 'kepala', 6, 'kepala_opd', 1, { pejabat_struktural: true, nip: '1970', jabatan: 'Kepala Dinas Pemuda dan Olahraga', nik_ttd: '1471000000000001' });
+  user(SEKRETARIS_DISPORA, 'sekretaris', 4, 'pegawai', 1, { pejabat_struktural: true, nip: '1975', jabatan: 'Sekretaris Dinas', nik_ttd: '1471000000000002' });
   user(STAF_DISPORA, 'staf', 4, 'pegawai', 1);
   user(ADMIN_KOMINFO, 'admin-kominfo', 3, 'admin_opd', 2);
   user(KEPALA_KOMINFO, 'kepala-kominfo', 6, 'kepala_opd', 2, { pejabat_struktural: true });
@@ -61,6 +61,9 @@ beforeEach(() => {
   state.tables.blokir_jadwal = [];
   state.tables.aset = [{ id: 1, nama: 'Aula Dispora', kode_aset: 'RNG-0001', jenis: 'ruangan', opd_id: 1, kategori_id: 5,
     kategori: { id: 5, parent_id: null }, status: 'tersedia', tingkat_akses: 'publik', cukup_admin: false }];
+  state.tables.surat_izin = [];
+  state.tables.opd = [];
+  state.rpc.nomor_surat_berikutnya = (a) => ({ data: `SIPRA/${a.p_kode_opd}/0000${state.tables.surat_izin.length + 1}/I/2027`, error: null });
   state.tables.syarat_dokumen = [{ id: 1, nama_dokumen: 'KTP', berlaku_untuk: 'publik', wajib: true, aset_id: null, kategori_id: 5 }];
 
   // Versi tes dari fungsi database putuskan_pengajuan (logika aslinya diuji di PostgreSQL).
@@ -188,7 +191,7 @@ describe('POST /:id/verifikasi (UC-23)', () => {
 describe('POST /:id/persetujuan (UC-24)', () => {
   it('Kepala OPD pemilik menyetujui', async () => {
     pengajuan({ status: 'menunggu_persetujuan' });
-    const res = await setuju(kepala, 1, { keputusan: 'diterima' });
+    const res = await setuju(kepala, 1, { keputusan: 'diterima', passphrase: 'rahasia-ttd' });
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ status: 'disetujui', peran: 'kepala_opd' });
     expect(state.tables.notifikasi[0].judul).toContain('disetujui');
@@ -208,7 +211,7 @@ describe('POST /:id/persetujuan (UC-24)', () => {
     pengajuan({ status: 'menunggu_persetujuan' });
     state.tables.delegasi.push({ id: 9, opd_id: 1, pemberi_id: KEPALA_DISPORA, penerima_id: SEKRETARIS_DISPORA,
       jenis: 'plh', mulai: hari(-1), selesai: hari(2), aktif: true });
-    const res = await setuju(sebagai('sekretaris'), 1, { keputusan: 'diterima' });
+    const res = await setuju(sebagai('sekretaris'), 1, { keputusan: 'diterima', passphrase: 'rahasia-ttd' });
     expect(res.status).toBe(200);
     expect(state.tables.persetujuan[0]).toMatchObject({ peran: 'delegasi', delegasi_id: 9 });
   });

@@ -4,6 +4,7 @@ import {
   buatPengajuanSchema, listPengajuanQuerySchema, uploadDokumenSchema, batalSchema, idSchema,
 } from './pengajuan.validation.js';
 import * as pengajuanService from './pengajuan.service.js';
+import { tautanSurat } from './suratIzin.service.js';
 
 function parse(schema, input) {
   const parsed = schema.safeParse(input);
@@ -65,4 +66,11 @@ export const batal = asyncHandler(async (req, res) => {
   const { dataLama, dataBaru } = await pengajuanService.batalkanPengajuan(req.user, id, alasan);
   await recordAudit({ userId: req.user.id, aksi: 'batal_pengajuan', entitas: 'peminjaman', entitasId: id, dataLama, dataBaru });
   return success(res, { id, status: 'batal' });
+});
+
+// Surat izin milik peminjam (tautan unduh 5 menit).
+export const surat = asyncHandler(async (req, res) => {
+  const id = idDari(req);
+  await pengajuanService.getPengajuan(req.user, id); // 404 bila bukan miliknya
+  return success(res, await tautanSurat(id));
 });
