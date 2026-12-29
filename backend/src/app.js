@@ -5,6 +5,7 @@ import akunRoutes from "./modules/akun/akun.routes.js";
 import opdRoutes from "./modules/master-data/opd.routes.js";
 import kategoriRoutes from "./modules/master-data/kategori.routes.js";
 import asetRoutes from "./modules/aset/aset.routes.js";
+import pemeliharaanRoutes from "./modules/pemeliharaan/pemeliharaan.routes.js";
 import pengajuanRoutes from "./modules/peminjaman/pengajuan.routes.js";
 import pengajuanMasukRoutes from "./modules/peminjaman/keputusan.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
@@ -32,6 +33,7 @@ app.use("/api/me", akunRoutes);
 app.use("/api/opd", opdRoutes);
 app.use("/api/kategori", kategoriRoutes);
 app.use("/api/aset", asetRoutes);
+app.use("/api", pemeliharaanRoutes);
 
 // Modul 2: Peminjaman
 app.use("/api/pengajuan", pengajuanRoutes);
