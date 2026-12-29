@@ -1,8 +1,10 @@
-import 'dotenv/config';
-import app from './app.js';
+import "dotenv/config";
+import app from "./app.js";
+import { mulaiJadwalSanksi } from "./jobs/sanksi.job.js";
 
 const PORT = process.env.PORT || 4000;
 
 app.listen(PORT, () => {
   console.log(`SIPRA backend jalan di http://localhost:${PORT}`);
+  mulaiJadwalSanksi();
 });
