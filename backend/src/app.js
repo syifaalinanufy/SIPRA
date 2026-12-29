@@ -8,6 +8,7 @@ import asetRoutes from "./modules/aset/aset.routes.js";
 import pemeliharaanRoutes from "./modules/pemeliharaan/pemeliharaan.routes.js";
 import pengajuanRoutes from "./modules/peminjaman/pengajuan.routes.js";
 import pengajuanMasukRoutes from "./modules/peminjaman/keputusan.routes.js";
+import serahTerimaRoutes from "./modules/peminjaman/serahTerima.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 const app = express();
@@ -38,6 +39,7 @@ app.use("/api", pemeliharaanRoutes);
 // Modul 2: Peminjaman
 app.use("/api/pengajuan", pengajuanRoutes);
 app.use("/api/pengajuan-masuk", pengajuanMasukRoutes);
+app.use("/api/serah-terima", serahTerimaRoutes);
 // Tambahkan modul lain di sini seiring progres, contoh:
 // app.use('/api/kategori', kategoriRoutes);
 // app.use('/api/aset', asetRoutes);
