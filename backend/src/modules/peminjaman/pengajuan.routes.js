@@ -4,6 +4,7 @@ import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { AppError } from '../../utils/response.js';
 import * as pengajuanController from './pengajuan.controller.js';
+import { buatUlasan } from './ulasanDelegasi.controller.js';
 
 const router = Router();
 
@@ -26,5 +27,6 @@ router.post('/:id/dokumen', authenticate, authorize('pengajuan.ubah'), uploadDok
 router.delete('/:id/dokumen/:dokumenId', authenticate, authorize('pengajuan.ubah'), pengajuanController.hapusDokumen);
 router.post('/:id/kirim', authenticate, authorize('pengajuan.buat'), pengajuanController.kirim);
 router.post('/:id/batal', authenticate, authorize('pengajuan.batal'), pengajuanController.batal);
+router.post('/:id/ulasan', authenticate, buatUlasan);
 
 export default router;
