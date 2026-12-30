@@ -1,7 +1,7 @@
 import { success, asyncHandler, AppError } from '../../utils/response.js';
 import { recordAudit } from '../../utils/auditLog.js';
 import {
-  buatPengajuanSchema, listPengajuanQuerySchema, uploadDokumenSchema, batalSchema, idSchema,
+  buatPengajuanSchema, ubahPengajuanSchema, listPengajuanQuerySchema, uploadDokumenSchema, batalSchema, idSchema,
 } from './pengajuan.validation.js';
 import * as pengajuanService from './pengajuan.service.js';
 import { tautanSurat } from './suratIzin.service.js';
@@ -22,6 +22,16 @@ export const create = asyncHandler(async (req, res) => {
   const data = await pengajuanService.buatPengajuan(req.user, parse(buatPengajuanSchema, req.body));
   await recordAudit({ userId: req.user.id, aksi: 'buat_pengajuan', entitas: 'peminjaman', entitasId: data.id, dataBaru: data });
   return success(res, data, 201);
+});
+
+export const ubah = asyncHandler(async (req, res) => {
+  const id = idDari(req);
+  const hasil = await pengajuanService.ubahPengajuan(req.user, id, parse(ubahPengajuanSchema, req.body));
+  await recordAudit({
+    userId: req.user.id, aksi: 'ubah_pengajuan', entitas: 'peminjaman', entitasId: id,
+    dataLama: hasil.dataLama, dataBaru: hasil.data,
+  });
+  return success(res, { ...hasil.data, dokumen_dihapus: hasil.dokumenDihapus });
 });
 
 export const list = asyncHandler(async (req, res) => {

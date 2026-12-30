@@ -39,6 +39,10 @@ function cocok(op, a, b) {
       return nilai(a) < nilai(b);
     case "gt":
       return nilai(a) > nilai(b);
+    case "gte":
+      return nilai(a) >= nilai(b);
+    case "lte":
+      return nilai(a) <= nilai(b);
     case "ilike":
       return String(a)
         .toLowerCase()
@@ -98,10 +102,21 @@ class Query {
       state.tables[this.table] = tabel.filter((r) => !kena.includes(r));
     return structuredClone(kena);
   }
-  select() {
+  select(_kolom, opsi = {}) {
+    if (opsi.count) this.hitung = { head: !!opsi.head };
     return this;
   }
-  order() {
+  // Urutan diterapkan supaya tes yang bergantung pada urutan (mis. notifikasi terbaru dulu) realistis.
+  order(column, { ascending = true } = {}) {
+    this.urutan = [column, ascending];
+    return this;
+  }
+  gte(column, value) {
+    this.ops.push(["gte", column, value]);
+    return this;
+  }
+  lte(column, value) {
+    this.ops.push(["lte", column, value]);
     return this;
   }
   eq(column, value) {
@@ -154,6 +169,14 @@ class Query {
     let rows = state.tables[this.table] || [];
     for (const [op, col, val] of this.ops)
       rows = rows.filter((r) => cocok(op, ambil(r, col), val));
+    if (this.urutan) {
+      const [col, naik] = this.urutan;
+      rows = [...rows].sort((x, y) => {
+        const a = nilai(ambil(x, col));
+        const b = nilai(ambil(y, col));
+        return (a < b ? -1 : a > b ? 1 : 0) * (naik ? 1 : -1);
+      });
+    }
     return this.limitN ? rows.slice(0, this.limitN) : rows;
   }
 
@@ -169,6 +192,14 @@ class Query {
     return Promise.resolve({ data: this.jalankan()[0] ?? null, error: null });
   }
   then(resolve, reject) {
+    if (this.hitung && this.mode === "select") {
+      const n = this.rows().length;
+      return Promise.resolve({
+        data: this.hitung.head ? null : structuredClone(this.rows()),
+        count: n,
+        error: null,
+      }).then(resolve, reject);
+    }
     return Promise.resolve({ data: this.jalankan(), error: null }).then(
       resolve,
       reject,

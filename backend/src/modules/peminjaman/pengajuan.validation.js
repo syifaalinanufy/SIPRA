@@ -21,6 +21,21 @@ export const buatPengajuanSchema = z
     path: ['waktu_mulai'],
   });
 
+// Ubah isi draf/revisi: semua kolom opsional, minimal satu dikirim.
+// Aturan antar-kolom (urutan waktu, masa depan) diperiksa setelah digabung dengan data lama.
+export const ubahPengajuanSchema = z
+  .object({
+    aset_ids: z.array(z.number().int().positive()).min(1, 'Pilih minimal satu aset.').max(20, 'Maksimal 20 aset per pengajuan.'),
+    nama_kegiatan: z.string().trim().min(3, 'Nama kegiatan minimal 3 karakter.').max(150),
+    tujuan: z.string().trim().max(1000).nullable(),
+    jumlah_peserta: z.number().int().positive().max(100000).nullable(),
+    waktu_mulai: waktu('waktu_mulai'),
+    waktu_selesai: waktu('waktu_selesai'),
+  })
+  .partial()
+  .strict()
+  .refine((d) => Object.keys(d).length > 0, { message: 'Tidak ada perubahan yang dikirim.' });
+
 export const listPengajuanQuerySchema = z.object({
   status: z
     .enum(['draf', 'menunggu_verifikasi', 'perlu_revisi', 'menunggu_persetujuan', 'disetujui', 'dipinjam',

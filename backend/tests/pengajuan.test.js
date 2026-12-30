@@ -290,3 +290,76 @@ describe('batal dan daftar', () => {
   });
 });
 
+
+describe('PATCH /api/pengajuan/:id: ubah isi draf atau revisi', () => {
+  beforeEach(() => {
+    state.rpc.ubah_pengajuan = (a) => {
+      const p = state.tables.peminjaman.find((x) => x.id === a.p_peminjaman_id);
+      Object.assign(p, {
+        opd_pemilik_id: a.p_opd_pemilik_id, jenis_peminjaman: a.p_jenis_peminjaman,
+        diajukan_admin_opd: a.p_diajukan_admin_opd, perlu_kepala_opd: a.p_perlu_kepala_opd,
+        nama_kegiatan: a.p_nama_kegiatan, tujuan: a.p_tujuan, jumlah_peserta: a.p_jumlah_peserta,
+        waktu_mulai: a.p_waktu_mulai, waktu_selesai: a.p_waktu_selesai,
+      });
+      state.tables.detail_peminjaman = state.tables.detail_peminjaman.filter((d) => d.peminjaman_id !== p.id);
+      for (const asetId of a.p_aset_ids) {
+        state.tables.detail_peminjaman.push({ id: state.tables.detail_peminjaman.length + 100, peminjaman_id: p.id, aset_id: asetId, peminjaman: p });
+      }
+      return { data: null, error: null };
+    };
+  });
+  const draf = async (as = warga, asetIds = [1]) => (await ajukan(as, { aset_ids: asetIds })).body.data.id;
+  const ubah = (as, id, body) => as(request(app).patch(`/api/pengajuan/${id}`)).send(body);
+
+  it('mengubah sebagian kolom; kolom lain tetap, tercatat di audit_log', async () => {
+    const id = await draf();
+    const res = await ubah(warga, id, { nama_kegiatan: 'Seminar pemuda', jumlah_peserta: 80 });
+    expect(res.status).toBe(200);
+    expect(state.tables.peminjaman[0]).toMatchObject({ nama_kegiatan: 'Seminar pemuda', jumlah_peserta: 80, waktu_mulai: MULAI });
+    expect(state.tables.audit_log.at(-1)).toMatchObject({ aksi: 'ubah_pengajuan', entitas_id: id });
+  });
+
+  it('aturan saat membuat tetap berlaku untuk hasil gabungan', async () => {
+    const id = await draf();
+    expect((await ubah(warga, id, { waktu_selesai: seninDepan(8) })).status).toBe(400); // sebelum waktu mulai
+    expect((await ubah(warga, id, { jumlah_peserta: 500 })).body.message).toContain('100 orang');
+    expect((await ubah(warga, id, { aset_ids: [7] })).status).toBe(400); // sedang perbaikan
+    expect((await ubah(warga, id, { aset_ids: [5] })).status).toBe(403); // internal OPD lain
+    expect(state.tables.peminjaman[0].nama_kegiatan).toBe('Rapat koordinasi');
+  });
+
+  it('ganti aset: jenis peminjaman dihitung ulang dan dokumen untuk syarat lama dihapus', async () => {
+    const id = await draf(pegawai, [1]); // aula publik
+    state.tables.dokumen_peminjaman.push({ id: 9, peminjaman_id: id, syarat_id: 1, file_path: `${id}/ktp.pdf` });
+    const res = await ubah(pegawai, id, { aset_ids: [2, 3] }); // proyektor + kursi antar OPD, cukup admin
+    expect(res.status).toBe(200);
+    expect(state.tables.peminjaman[0]).toMatchObject({ jenis_peminjaman: 'antar_opd', perlu_kepala_opd: false });
+    expect(res.body.data.dokumen_dihapus).toBe(1);
+    expect(state.tables.dokumen_peminjaman).toHaveLength(0);
+    expect(state.storage).toContainEqual(expect.objectContaining({ aksi: 'remove', path: `${id}/ktp.pdf` }));
+  });
+
+  it('saat perlu revisi, jadwalnya sendiri tidak dianggap bentrok', async () => {
+    const id = await draf();
+    state.tables.peminjaman[0].status = 'perlu_revisi';
+    const res = await ubah(warga, id, { waktu_selesai: seninDepan(12) });
+    expect(res.status).toBe(200);
+    expect(state.tables.peminjaman[0].waktu_selesai).toBe(seninDepan(12));
+  });
+
+  it('jadwal yang dipegang pengajuan orang lain tetap ditolak 409', async () => {
+    const id = await draf();
+    state.tables.peminjaman.push({ id: 50, nomor: 'PJM-2027-00050', status: 'disetujui', waktu_mulai: seninDepan(13), waktu_selesai: seninDepan(15) });
+    state.tables.detail_peminjaman.push({ id: 50, peminjaman_id: 50, aset_id: 1, peminjaman: state.tables.peminjaman.at(-1) });
+    expect((await ubah(warga, id, { waktu_selesai: seninDepan(14) })).status).toBe(409);
+  });
+
+  it('status lain ditolak 409, milik orang lain 404, body kosong atau kolom asing 400', async () => {
+    const id = await draf();
+    expect((await ubah(warga, id, {})).status).toBe(400);
+    expect((await ubah(warga, id, { status: 'disetujui' })).status).toBe(400);
+    expect((await ubah(pegawai, id, { nama_kegiatan: 'Bukan punyaku' })).status).toBe(404);
+    state.tables.peminjaman[0].status = 'menunggu_verifikasi';
+    expect((await ubah(warga, id, { nama_kegiatan: 'Terlambat' })).status).toBe(409);
+  });
+});

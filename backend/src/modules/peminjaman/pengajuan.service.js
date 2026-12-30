@@ -2,6 +2,7 @@ import { supabaseAdmin } from '../../config/supabase.js';
 import { AppError } from '../../utils/response.js';
 import { cekKetersediaan } from '../aset/ketersediaan.service.js';
 import { jenisPeminjamanUntuk } from './aksesAset.js';
+import { buatPengajuanSchema } from './pengajuan.validation.js';
 
 // UC-19 s.d. UC-22: buat pengajuan, unggah dokumen, kirim, batalkan, dan lihat pengajuan sendiri.
 // Verifikasi dan persetujuan (UC-23, UC-24) menyusul di modul yang sama.
@@ -20,6 +21,7 @@ const PESAN_RPC = {
   WAKTU_LEWAT: ['Waktu mulai peminjaman sudah lewat. Buat pengajuan baru.', 409],
   PENGAJUAN_TIDAK_ADA: ['Pengajuan tidak ditemukan.', 404],
   ASET_KOSONG: ['Pilih minimal satu aset.', 400],
+  STATUS_TIDAK_BISA_DIUBAH: ['Isi pengajuan hanya bisa diubah saat masih draf atau perlu revisi.', 409],
 };
 
 function errorDariRpc(error, pesanUmum) {
@@ -125,9 +127,10 @@ export async function syaratBerlaku(asetList, jenisPeminjaman) {
 
 // ================= BUAT PENGAJUAN (draf) =================
 
-export async function buatPengajuan(user, payload) {
-  await pastikanBolehMengajukan(user);
-
+// Memeriksa rencana peminjaman (aset, waktu, peserta) dan menghitung data turunannya.
+// Dipakai saat membuat draf dan saat mengubahnya. kecualiNomor: pengajuan yang sedang diubah,
+// supaya jadwalnya sendiri tidak dianggap bentrok.
+async function periksaRencana(user, payload, { kecualiNomor = null } = {}) {
   const asetIds = [...new Set(payload.aset_ids)];
   const [asetList, whitelist] = await Promise.all([ambilAset(asetIds), whitelistUntuk(user)]);
 
@@ -165,7 +168,11 @@ export async function buatPengajuan(user, payload) {
   // Cek awal bentrok jadwal supaya pengguna langsung tahu. Pengecekan yang mengikat
   // (dengan kunci baris) terjadi lagi saat pengajuan dikirim, di fungsi database kirim_pengajuan.
   const cek = await Promise.all(asetList.map((a) => cekKetersediaan(a.id, payload.waktu_mulai, payload.waktu_selesai)));
-  const bentrok = asetList.filter((_, i) => !cek[i].tersedia);
+  const bentrok = asetList.filter((_, i) => {
+    const c = cek[i];
+    const lain = c.bentrok_peminjaman.filter((b) => b.nomor !== kecualiNomor);
+    return c.bentrok_blokir_jadwal.length > 0 || lain.length > 0;
+  });
   if (bentrok.length) {
     throw new AppError(`Jadwal tidak tersedia untuk: ${bentrok.map((a) => a.nama).join(', ')}.`, 409);
   }
@@ -176,22 +183,89 @@ export async function buatPengajuan(user, payload) {
   // Cukup Admin OPD hanya bila SEMUA aset adalah aset kecil
   const perluKepalaOpd = diajukanAdminOpd || asetList.some((a) => !a.cukup_admin);
 
+  return { asetIds, asetList, opdPemilikId, jenisPeminjaman, diajukanAdminOpd, perluKepalaOpd };
+}
+
+export async function buatPengajuan(user, payload) {
+  await pastikanBolehMengajukan(user);
+  const r = await periksaRencana(user, payload);
+
   const { data: id, error } = await supabaseAdmin.rpc('buat_pengajuan', {
     p_peminjam_id: user.id,
-    p_opd_pemilik_id: opdPemilikId,
-    p_jenis_peminjaman: jenisPeminjaman,
-    p_diajukan_admin_opd: diajukanAdminOpd,
-    p_perlu_kepala_opd: perluKepalaOpd,
+    p_opd_pemilik_id: r.opdPemilikId,
+    p_jenis_peminjaman: r.jenisPeminjaman,
+    p_diajukan_admin_opd: r.diajukanAdminOpd,
+    p_perlu_kepala_opd: r.perluKepalaOpd,
     p_nama_kegiatan: payload.nama_kegiatan,
     p_tujuan: payload.tujuan ?? null,
     p_jumlah_peserta: payload.jumlah_peserta ?? null,
     p_waktu_mulai: payload.waktu_mulai,
     p_waktu_selesai: payload.waktu_selesai,
-    p_aset_ids: asetIds,
+    p_aset_ids: r.asetIds,
   });
   if (error) throw errorDariRpc(error, 'Gagal menyimpan pengajuan.');
 
   return getPengajuan(user, id);
+}
+
+// ================= UBAH DRAF / REVISI =================
+
+// Peminjam memperbaiki isi pengajuan yang masih draf atau dikembalikan untuk revisi.
+// Kolom yang tidak dikirim tetap seperti semula; hasil gabungannya diperiksa ulang
+// dengan aturan yang sama seperti saat membuat pengajuan.
+export async function ubahPengajuan(user, id, perubahan) {
+  const lama = await ambilPengajuanMilik(user, id);
+  if (!STATUS_BISA_DIUBAH.includes(lama.status)) {
+    throw new AppError('Isi pengajuan hanya bisa diubah saat masih draf atau perlu revisi.', 409);
+  }
+  const { data: detail, error: errDetail } = await supabaseAdmin
+    .from('detail_peminjaman').select('aset_id').eq('peminjaman_id', id);
+  if (errDetail) throw new AppError('Gagal mengambil aset pengajuan.', 500);
+
+  const gabungan = {
+    aset_ids: detail.map((d) => d.aset_id),
+    nama_kegiatan: lama.nama_kegiatan,
+    tujuan: lama.tujuan,
+    jumlah_peserta: lama.jumlah_peserta,
+    waktu_mulai: lama.waktu_mulai,
+    waktu_selesai: lama.waktu_selesai,
+    ...perubahan,
+  };
+  const cek = buatPengajuanSchema.safeParse(gabungan);
+  if (!cek.success) throw new AppError(cek.error.issues.map((i) => i.message).join(' '), 400);
+  const payload = cek.data;
+
+  await pastikanBolehMengajukan(user);
+  const r = await periksaRencana(user, payload, { kecualiNomor: lama.nomor });
+
+  const { error } = await supabaseAdmin.rpc('ubah_pengajuan', {
+    p_peminjaman_id: id,
+    p_peminjam_id: user.id,
+    p_opd_pemilik_id: r.opdPemilikId,
+    p_jenis_peminjaman: r.jenisPeminjaman,
+    p_diajukan_admin_opd: r.diajukanAdminOpd,
+    p_perlu_kepala_opd: r.perluKepalaOpd,
+    p_nama_kegiatan: payload.nama_kegiatan,
+    p_tujuan: payload.tujuan ?? null,
+    p_jumlah_peserta: payload.jumlah_peserta ?? null,
+    p_waktu_mulai: payload.waktu_mulai,
+    p_waktu_selesai: payload.waktu_selesai,
+    p_aset_ids: r.asetIds,
+  });
+  if (error) throw errorDariRpc(error, 'Gagal menyimpan perubahan pengajuan.');
+
+  // Dokumen untuk syarat yang tidak berlaku lagi (aset atau jenis peminjaman berubah) dihapus,
+  // supaya peninjau tidak melihat berkas yang tidak relevan.
+  const berlaku = new Set((await syaratBerlaku(r.asetList, r.jenisPeminjaman)).map((s) => s.id));
+  const { data: dokumen } = await supabaseAdmin
+    .from('dokumen_peminjaman').select('id, syarat_id, file_path').eq('peminjaman_id', id);
+  const usang = (dokumen || []).filter((d) => !berlaku.has(d.syarat_id));
+  if (usang.length) {
+    await supabaseAdmin.storage.from(BUCKET_DOKUMEN).remove(usang.map((d) => d.file_path));
+    await supabaseAdmin.from('dokumen_peminjaman').delete().in('id', usang.map((d) => d.id));
+  }
+
+  return { dataLama: { ...lama, aset_ids: gabungan.aset_ids }, data: await getPengajuan(user, id), dokumenDihapus: usang.length };
 }
 
 // ================= BACA =================
