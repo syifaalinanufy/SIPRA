@@ -111,14 +111,16 @@ describe('PATCH /api/pemeliharaan/:id/status', () => {
 // ================= TANGGUNG JAWAB BARANG =================
 
 describe('POST /api/pelanggaran/:id/penyelesaian (lapor)', () => {
-  it('peminjam yang bersangkutan bisa lapor penyelesaian', async () => {
+  it('peminjam yang bersangkutan bisa lapor penyelesaian (dengan bukti)', async () => {
     const res = await request(app)
       .post('/api/pelanggaran/1/penyelesaian')
       .set('Authorization', 'Bearer token-peminjam')
-      .send({ keterangan: 'Sudah diperbaiki di bengkel resmi' });
+      .field('keterangan', 'Sudah diperbaiki di bengkel resmi')
+      .attach('bukti', Buffer.from('%PDF'), { filename: 'nota servis (asli).pdf', contentType: 'application/pdf' });
 
     expect(res.status).toBe(201);
     expect(res.body.data.status).toBe('menunggu_verifikasi');
+    expect(res.body.data.bukti_path).toMatch(/^1\/\d+-nota-servis-asli-.pdf$/);
     expect(state.tables.pelanggaran[0].status_penyelesaian).toBe('sudah_lapor');
   });
 
@@ -234,5 +236,116 @@ describe('PATCH /api/pelanggaran/:id/perpanjangan', () => {
       .send({ hari: 5, alasan_perpanjangan: 'Coba lagi' });
 
     expect(res.status).toBe(409);
+  });
+});
+
+// ================= PERBAIKAN: tenggat, bukti, status, verifikasi sendiri =================
+
+const kirimLaporan = (token = 'token-peminjam') => request(app)
+  .post('/api/pelanggaran/1/penyelesaian')
+  .set('Authorization', `Bearer ${token}`)
+  .field('keterangan', 'Sudah diperbaiki')
+  .attach('bukti', Buffer.from('%PDF'), { filename: 'nota.pdf', contentType: 'application/pdf' });
+const tanggalWib = (hariLagi) => new Date(Date.now() + 7 * 3600000 + hariLagi * 86400000).toISOString().slice(0, 10);
+
+describe('Lapor penyelesaian: aturan tambahan', () => {
+  it('tanpa bukti ditolak 400, bukan error 500 dari database', async () => {
+    const res = await request(app)
+      .post('/api/pelanggaran/1/penyelesaian')
+      .set('Authorization', 'Bearer token-peminjam')
+      .send({ keterangan: 'Tanpa bukti' });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain('Bukti');
+    expect(state.tables.pelanggaran[0].status_penyelesaian).toBe('menunggu_penyelesaian');
+  });
+
+  it('tenggat berlaku sampai akhir hari WIB: hari ini masih boleh melapor', async () => {
+    state.tables.pelanggaran[0].tenggat = tanggalWib(0);
+    expect((await kirimLaporan()).status).toBe(201);
+  });
+
+  it('tidak bisa melapor lagi selama laporan sebelumnya menunggu verifikasi', async () => {
+    expect((await kirimLaporan()).status).toBe(201);
+    const res = await kirimLaporan();
+    expect(res.status).toBe(409);
+    expect(res.body.message).toContain('menunggu verifikasi');
+    expect(state.tables.laporan_penyelesaian).toHaveLength(1);
+  });
+
+  it('pelanggaran yang dialihkan, lewat tenggat, atau dibatalkan tidak bisa dilaporkan', async () => {
+    state.tables.pelanggaran[0].status_penyelesaian = 'dialihkan';
+    expect((await kirimLaporan()).status).toBe(409);
+    state.tables.pelanggaran[0].status_penyelesaian = 'lewat_tenggat';
+    expect((await kirimLaporan()).status).toBe(409);
+    Object.assign(state.tables.pelanggaran[0], { status_penyelesaian: 'menunggu_penyelesaian', dibatalkan: true });
+    expect((await kirimLaporan()).status).toBe(409);
+  });
+});
+
+describe('Verifikasi penyelesaian: aturan tambahan', () => {
+  beforeEach(() => {
+    state.tables.pelanggaran[0].status_penyelesaian = 'sudah_lapor';
+    state.tables.laporan_penyelesaian = [
+      { id: 1, pelanggaran_id: 1, status: 'menunggu_verifikasi', bukti_path: '1/nota.pdf', dilaporkan_at: new Date().toISOString() },
+    ];
+    state.tables.audit_log = [];
+  });
+  const verifikasi = (status, token = 'token-admin') => request(app)
+    .patch('/api/pelanggaran/1/penyelesaian/1')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ status });
+
+  it('dilaporkan sebelum tenggat tapi diverifikasi sesudahnya tetap dianggap tepat waktu', async () => {
+    Object.assign(state.tables.pelanggaran[0], { tenggat: '2026-01-10' });
+    state.tables.laporan_penyelesaian[0].dilaporkan_at = '2026-01-10T16:00:00Z'; // 23.00 WIB hari tenggat
+    expect((await verifikasi('diterima')).status).toBe(200);
+    expect(state.tables.pelanggaran[0].status_penyelesaian).toBe('selesai');
+  });
+
+  it('dilaporkan sesudah tenggat (lewat tengah malam WIB) menjadi lewat_tenggat', async () => {
+    Object.assign(state.tables.pelanggaran[0], { tenggat: '2026-01-10' });
+    state.tables.laporan_penyelesaian[0].dilaporkan_at = '2026-01-10T17:30:00Z'; // 00.30 WIB keesokan hari
+    await verifikasi('diterima');
+    expect(state.tables.pelanggaran[0].status_penyelesaian).toBe('lewat_tenggat');
+  });
+
+  it('Admin OPD tidak bisa memverifikasi pelanggarannya sendiri, Super Admin juga tidak', async () => {
+    state.tables.pelanggaran[0].user_id = ADMIN_DISPORA;
+    expect((await verifikasi('diterima')).status).toBe(403);
+    state.tables.pelanggaran[0].user_id = SUPER_ADMIN;
+    expect((await verifikasi('diterima', 'token-super')).status).toBe(403);
+    expect(state.tables.laporan_penyelesaian[0].status).toBe('menunggu_verifikasi');
+  });
+
+  it('audit_log menyimpan status lama dan baru', async () => {
+    await verifikasi('ditolak');
+    expect(state.tables.audit_log.at(-1)).toMatchObject({
+      aksi: 'verifikasi_penyelesaian',
+      data_lama: { laporan: { status: 'menunggu_verifikasi' }, status_penyelesaian: 'sudah_lapor' },
+      data_baru: expect.objectContaining({ status: 'ditolak', status_penyelesaian: 'menunggu_penyelesaian' }),
+    });
+  });
+});
+
+describe('Perpanjangan: aturan tambahan', () => {
+  const perpanjang = () => request(app)
+    .patch('/api/pelanggaran/1/perpanjangan')
+    .set('Authorization', 'Bearer token-admin')
+    .send({ hari: 5, alasan_perpanjangan: 'Menunggu sparepart' });
+
+  it('tidak untuk yang sudah lewat tenggat, dialihkan, selesai, atau dibatalkan', async () => {
+    for (const status of ['lewat_tenggat', 'dialihkan', 'selesai']) {
+      state.tables.pelanggaran[0].status_penyelesaian = status;
+      expect((await perpanjang()).status).toBe(409);
+    }
+    Object.assign(state.tables.pelanggaran[0], { status_penyelesaian: 'menunggu_penyelesaian', dibatalkan: true });
+    expect((await perpanjang()).status).toBe(409);
+  });
+
+  it('boleh saat laporan menunggu verifikasi; tenggat baru = tenggat awal + hari', async () => {
+    Object.assign(state.tables.pelanggaran[0], { status_penyelesaian: 'sudah_lapor', tenggat: '2099-01-01' });
+    const res = await perpanjang();
+    expect(res.status).toBe(200);
+    expect(res.body.data.perpanjangan_hingga).toBe('2099-01-06');
   });
 });
