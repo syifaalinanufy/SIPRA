@@ -8,6 +8,15 @@ export const state = {
   permissions: {}, // role_id -> ['izin.a', 'izin.b']
   opd: {}, // id -> baris tabel opd
   tables: {}, // nama tabel lain -> array baris
+  auth: { meta: {}, log: [], terdaftar: new Set(), galat: {} }, // Supabase Auth palsu
+};
+
+const NAMA_PERAN = {
+  1: "masyarakat",
+  2: "pegawai",
+  3: "admin_opd",
+  4: "kepala_opd",
+  5: "super_admin",
 };
 
 export function resetState() {
@@ -18,6 +27,7 @@ export function resetState() {
   state.tables = {};
   state.storage = [];
   state.rpc = {};
+  state.auth = { meta: {}, log: [], terdaftar: new Set(), galat: {} };
 }
 
 // 'peminjaman.status' -> row.peminjaman.status (filter pada tabel yang di-embed)
@@ -84,6 +94,7 @@ class Query {
   jalankan() {
     // Seperti Supabase asli, hasil query adalah salinan, bukan objek yang sama dengan isi tabel.
     if (this.mode === "select") return structuredClone(this.rows());
+    if (this.table === "users") return this.jalankanUsers();
     const tabel = (state.tables[this.table] ||= []);
     if (this.mode === "insert") {
       const baru = (
@@ -102,6 +113,32 @@ class Query {
       state.tables[this.table] = tabel.filter((r) => !kena.includes(r));
     return structuredClone(kena);
   }
+  // Tabel users disimpan di state.users (kunci = id), dengan roles: { nama } seperti hasil join.
+  jalankanUsers() {
+    if (this.mode === "insert") {
+      const baru = (
+        Array.isArray(this.payload) ? this.payload : [this.payload]
+      ).map((r) => ({
+        roles: { nama: NAMA_PERAN[r.role_id] },
+        ...r,
+      }));
+      baru.forEach((r) => {
+        state.users[r.id] = r;
+      });
+      return structuredClone(baru);
+    }
+    const kena = this.rows();
+    if (this.mode === "update") {
+      kena.forEach((r) => {
+        Object.assign(r, this.payload);
+        if (this.payload.role_id)
+          r.roles = { nama: NAMA_PERAN[this.payload.role_id] };
+      });
+    }
+    if (this.mode === "delete") kena.forEach((r) => delete state.users[r.id]);
+    return structuredClone(kena);
+  }
+
   select(_kolom, opsi = {}) {
     if (opsi.count) this.hitung = { head: !!opsi.head };
     return this;
@@ -152,8 +189,13 @@ class Query {
   rows() {
     const get = (col) => this.filters.find(([c]) => c === col)?.[1];
     if (this.table === "users") {
-      const u = state.users[get("id")];
-      return u ? [u] : [];
+      let semua =
+        get("id") !== undefined
+          ? [state.users[get("id")]].filter(Boolean)
+          : Object.values(state.users);
+      for (const [op, col, val] of this.ops)
+        semua = semua.filter((r) => cocok(op, ambil(r, col), val));
+      return semua;
     }
     if (this.table === "opd") {
       const o = state.opd[get("id")];
@@ -237,8 +279,52 @@ export const supabaseAdmin = {
     getUser: async (token) => {
       const id = state.tokens[token];
       return id
-        ? { data: { user: { id } }, error: null }
+        ? {
+            data: { user: { id, ...(state.auth.meta[id] || {}) } },
+            error: null,
+          }
         : { data: { user: null }, error: { message: "invalid" } };
+    },
+    signUp: async ({ email, password, options }) => {
+      state.auth.log.push({ aksi: "signUp", email, password, options });
+      if (state.auth.galat.signUp)
+        return { data: {}, error: { message: state.auth.galat.signUp } };
+      if (state.auth.terdaftar.has(email))
+        return { data: { user: { id: "palsu", identities: [] } }, error: null };
+      state.auth.terdaftar.add(email);
+      const id = `10000000-0000-0000-0000-${String(state.auth.log.length).padStart(12, "0")}`;
+      return {
+        data: { user: { id, email, identities: [{ id }] } },
+        error: null,
+      };
+    },
+    resend: async (args) => {
+      state.auth.log.push({ aksi: "resend", ...args });
+      return { data: {}, error: null };
+    },
+    resetPasswordForEmail: async (email, options) => {
+      state.auth.log.push({ aksi: "reset", email, options });
+      return { data: {}, error: null };
+    },
+    admin: {
+      inviteUserByEmail: async (email, options) => {
+        state.auth.log.push({ aksi: "invite", email, options });
+        if (state.auth.terdaftar.has(email))
+          return {
+            data: {},
+            error: {
+              message:
+                "A user with this email address has already been registered",
+            },
+          };
+        state.auth.terdaftar.add(email);
+        const id = `20000000-0000-0000-0000-${String(state.auth.log.length).padStart(12, "0")}`;
+        return { data: { user: { id, email } }, error: null };
+      },
+      deleteUser: async (id) => {
+        state.auth.log.push({ aksi: "deleteUser", id });
+        return { data: {}, error: null };
+      },
     },
   },
 };

@@ -14,6 +14,8 @@ import verifikasiSuratRoutes from "./modules/peminjaman/suratVerifikasi.routes.j
 import laporanRoutes from "./modules/laporan/laporan.routes.js";
 import laporanPeminjamanRoutes from "./modules/peminjaman/laporanPeminjaman.routes.js";
 import notifikasiRoutes from "./modules/notifikasi/notifikasi.routes.js";
+import pendaftaranRoutes from "./modules/akun/pendaftaran.routes.js";
+import akunPegawaiRoutes from "./modules/akun/akunPegawai.routes.js";
 import delegasiRoutes from "./modules/peminjaman/delegasi.routes.js";
 import ulasanRoutes from "./modules/peminjaman/ulasan.routes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
@@ -45,6 +47,8 @@ app.use("/api", pemeliharaanRoutes);
 app.use("/api/laporan", laporanRoutes);
 app.use("/api/laporan", laporanPeminjamanRoutes);
 app.use("/api/notifikasi", notifikasiRoutes);
+app.use("/api/daftar", pendaftaranRoutes);
+app.use("/api/akun-pegawai", akunPegawaiRoutes);
 
 // Modul 2: Peminjaman
 app.use("/api/pengajuan", pengajuanRoutes);

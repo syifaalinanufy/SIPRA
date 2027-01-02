@@ -27,8 +27,22 @@ export const authenticate = asyncHandler(async (req, res, next) => {
     return fail(res, 'Akun tidak terdaftar di tabel USERS. Hubungi Super Admin.', 403);
   }
 
+  // UC-02: akun masyarakat aktif otomatis setelah email pendaftarannya dikonfirmasi
+  // (NIK sudah divalidasi saat mendaftar). Terjadi pada login pertama setelah konfirmasi.
+  if (userRow.status === 'belum_verifikasi' && userRow.roles?.nama === 'masyarakat' && authData.user.email_confirmed_at) {
+    const { error: errAktif } = await supabaseAdmin
+      .from('users')
+      .update({ status: 'aktif' })
+      .eq('id', userRow.id)
+      .eq('status', 'belum_verifikasi');
+    if (!errAktif) userRow.status = 'aktif';
+  }
+
+  if (userRow.status === 'belum_verifikasi') {
+    return fail(res, 'Akun belum diverifikasi. Buka tautan konfirmasi yang dikirim ke email kamu.', 403);
+  }
   if (userRow.status !== 'aktif') {
-    return fail(res, 'Akun belum aktif atau sudah dinonaktifkan.', 403);
+    return fail(res, 'Akun ini sudah dinonaktifkan. Hubungi Admin OPD atau Super Admin.', 403);
   }
 
   req.user = {

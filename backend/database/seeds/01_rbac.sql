@@ -51,9 +51,17 @@ insert into permissions (nama, modul) values
 
 -- ================= ROLE_PERMISSIONS =================
 
--- Super Admin: semua izin
+-- Super Admin: semua izin pengelolaan, KECUALI meminjam dan memutuskan pengajuan.
+-- - Meminjam (UC-19, UC-25) hanya masyarakat, pegawai, dan Admin OPD. Petugas Super Admin yang
+--   perlu meminjam memakai akun pegawai-nya sendiri (satu akun satu peran).
+-- - Verifikasi (UC-23) oleh Admin OPD dan persetujuan (UC-24) oleh Kepala OPD atau pejabat
+--   delegasi dari OPD pemilik aset. Super Admin hanya memantau pengajuan semua OPD.
 insert into role_permissions (role_id, permission_id)
-select (select id from roles where nama = 'super_admin'), id from permissions;
+select (select id from roles where nama = 'super_admin'), id from permissions
+where nama not in (
+  'pengajuan.buat', 'pengajuan.ubah', 'pengajuan.batal', 'penyelesaian.lapor',
+  'pengajuan.verifikasi', 'pengajuan.setujui'
+);
 
 -- Admin OPD: kelola aset miliknya, verifikasi, setujui aset kecil, serah terima, pelanggaran, laporan OPD
 insert into role_permissions (role_id, permission_id)
